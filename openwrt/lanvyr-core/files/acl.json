@@ -1,0 +1,31 @@
+{
+	"unauthenticated": {
+		"description": "Read whether the internet works, without a session",
+		"read": {
+			"ubus": {
+				"lanvyr.network": ["summary"]
+			}
+		}
+	},
+	"lanvyr": {
+		"description": "Use Lanvyr",
+		"read": {
+			"ubus": {
+				"lanvyr": ["version", "router", "networks", "has_change"],
+				"lanvyr.network": ["summary", "health", "clients"],
+				"lanvyr.features": ["list"]
+			},
+			"uci": ["wireless", "dhcp", "network", "firewall"]
+		},
+		"write": {
+			"ubus": {
+				"lanvyr": ["set_password", "set_wifi", "set_dhcp", "set_ports"],
+				"lanvyr.network": ["wake"],
+				"lanvyr.features": ["turn_on", "turn_off"],
+				"session": ["destroy"],
+				"uci": ["confirm"]
+			},
+			"uci": ["wireless", "dhcp", "network", "firewall"]
+		}
+	}
+}

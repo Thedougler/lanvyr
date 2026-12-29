@@ -1,0 +1,21 @@
+{
+	"request": [
+		[
+			[
+				"if",
+				["eq", "SCRIPT_NAME", "/lanvyr.html"],
+				[["add-header", "Cache-Control", "no-cache"], ["no-cache"]]
+			],
+			[
+				"if",
+				["regex", "SCRIPT_NAME", "^/lanvyr/immutable/"],
+				["add-header", "Cache-Control", "public, max-age=31536000, immutable"]
+			],
+			[
+				"if",
+				["regex", "SCRIPT_NAME", "^/lanvyr/immutable/.+\\.(css|js)$"],
+				["add-header", "Content-Encoding", "gzip"]
+			]
+		]
+	]
+}

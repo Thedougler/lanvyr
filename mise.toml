@@ -1,0 +1,147 @@
+# The project's pinned tools and tasks, for CI (.forgejo/workflows/ci.yml) and for your machine: `mise run ci`.
+# The standard tasks and the shared checks are in .config/mise/conf.d/.
+[tools]
+node = "26.15.1"
+pnpm = "12.31.0"
+"github:proot-me/proot" = "5.5.0" # runs the router tests without root; distributions package versions years apart
+# The virtual router of vm:router runs in this QEMU, a static build of 11.1.3, on every machine. A distribution's package has
+# another version in CI than in the dev container, and brings a desktop with it. Its program is `qemu`, not
+# `qemu-system-x86_64`, so the tests can't take a distribution's by accident.
+# Context7: /jdx/mise, "github backend asset_pattern"
+"github:cross-platform-actions/resources" = { version = "2.1.0", asset_pattern = "qemu-system-x86_64-linux.tar", os = ["linux"] }
+
+# What the tasks need of the system, mostly what OpenWrt's SDK checks for before it builds. `mise run setup` installs all
+# of them. CI installs those that a check and the tasks it runs first list in `vars.system_packages`, so give each such
+# task a list; one without makes CI install all of them.
+# Context7: /jdx/mise, "bootstrap packages apply", "task vars"
+[bootstrap.packages]
+"apt:build-essential" = "latest"
+"apt:file" = "latest"
+"apt:gawk" = "latest"
+"apt:jq" = "latest"
+"apt:libncurses-dev" = "latest"
+"apt:openssh-client" = "latest" # how vm:router reaches its router
+"apt:python3" = "latest"
+"apt:rsync" = "latest"
+"apt:unzip" = "latest"
+"apt:wget" = "latest"
+"apt:zstd" = "latest"
+
+# The template's task, with what it needs: Node.js loads libatomic.
+[tasks."setup:deps"]
+vars = { system_packages = "apt:libatomic1" }
+
+[tasks.build]
+description = "Build the web interface into apps/frontend/build"
+vars = { system_packages = "apt:libatomic1" }
+enable_tools = ["node", "pnpm"]
+depends = ["setup:deps"]
+sources = ["apps/frontend/src/**", "apps/frontend/dev/**", "apps/frontend/*.{json,ts}", "packages/*/src/**", "packages/*/package.json", "pnpm-lock.yaml"]
+outputs = ["apps/frontend/build/lanvyr.html"]
+run = "pnpm --filter @lanvyr/frontend build"
+
+[tasks.dev]
+description = "Run the web interface with hot reload"
+depends = ["setup:deps"]
+run = "pnpm --filter @lanvyr/frontend dev --host"
+
+[tasks.test]
+depends = ["ci:e2e", "ci:router"]
+
+# The locked Playwright says which system packages and which browser it needs, so an update of it brings its own. Its
+# dry run exits 0 when nothing is missing. The image build has no node_modules, so npx fetches that version.
+# Context7: /microsoft/playwright, "install-deps dry-run"
+[tasks."setup:system"]
+description = "Install the system libraries and fonts of Playwright's Chromium"
+enable_tools = ["node"]
+run = '''
+version=$(sed -n "s/^  playwright-core@\\([0-9.]*\\):$/\\1/p" pnpm-lock.yaml | head -n 1)
+deps() { npx --yes "playwright@$version" install-deps "$@" chromium-headless-shell; }
+deps --dry-run >/dev/null 2>&1 || deps
+'''
+
+[tasks."setup:project"]
+description = "Get what the tests run on: OpenWrt's SDK, root filesystem and router image, and a browser"
+depends = ["setup:openwrt", "setup:browser"]
+
+# A check that needs the browser runs this alone, so it brings the system packages when the browser can't start.
+[tasks."setup:browser"]
+description = "Install Playwright's Chromium and start it once"
+vars = { system_packages = "apt:libatomic1" }
+enable_tools = ["node", "pnpm"]
+depends = ["setup:deps"]
+run = '''
+pnpm exec playwright install --only-shell chromium
+start() { node --input-type=module -e 'import { chromium } from "@playwright/test"; await (await chromium.launch()).close()'; }
+start 2>/dev/null || { mise run setup:system && start; }
+'''
+
+[tasks."setup:openwrt"]
+description = "Download the OpenWrt SDK, root filesystem, router image and packages for the build and the tests"
+vars = { system_packages = "apt:build-essential apt:file apt:gawk apt:libncurses-dev apt:python3 apt:rsync apt:unzip apt:wget apt:zstd" }
+enable_tools = []
+sources = ["scripts/setup-openwrt.sh"]
+outputs = [".openwrt/current/ready", ".openwrt/current/router.img", ".openwrt/current/wifi/*.apk", ".openwrt/current/feed/*.apk"]
+run = "scripts/setup-openwrt.sh"
+
+[tasks.package]
+description = "Build the OpenWrt packages into dist/, with the official SDK"
+vars = { system_packages = "apt:build-essential apt:file apt:gawk apt:jq apt:libncurses-dev apt:python3 apt:rsync apt:unzip apt:wget apt:zstd" }
+enable_tools = ["node", "pnpm"]
+depends = ["build", "setup:openwrt"]
+sources = ["openwrt/**", "scripts/package.sh", "scripts/setup-openwrt.sh", "apps/frontend/build/**", ".release-please-manifest.json", "LICENSE"]
+outputs = ["dist/*.apk"]
+run = "scripts/package.sh"
+
+
+[tasks."ci:types"]
+description = "TypeScript and svelte-check"
+vars = { system_packages = "apt:libatomic1" }
+enable_tools = ["node", "pnpm"]
+depends = ["setup:deps"]
+sources = ["**/*.svelte", "**/*.ts", "**/*.js", "**/tsconfig.json", "**/package.json", "pnpm-lock.yaml"]
+run = ["pnpm --filter @lanvyr/frontend check", "pnpm exec tsc -p ."]
+
+# ci:web leaves out .svelte files.
+[tasks."ci:svelte"]
+description = "ESLint and Prettier over the Svelte components"
+vars = { system_packages = "apt:libatomic1" }
+enable_tools = ["node", "pnpm"]
+depends = ["setup:deps"]
+sources = ["**/*.svelte", "eslint.config.js", "prettier.config.js", "pnpm-lock.yaml"]
+run = ["pnpm exec eslint '**/*.svelte'", "pnpm exec prettier --check '**/*.svelte'"]
+
+[tasks."fmt:svelte"]
+description = "Format the Svelte components"
+depends = ["setup:deps"]
+run = "pnpm exec prettier --write '**/*.svelte'"
+
+[tasks."ci:e2e"]
+description = "Use the web interface in a browser, on a desktop and a phone, with a made-up product API"
+vars = { system_packages = "apt:libatomic1" }
+enable_tools = ["node", "pnpm"]
+depends = ["build", "setup:browser"]
+sources = ["apps/frontend/**", "packages/**", "tests/e2e/**", "playwright.config.js", "package.json", "pnpm-lock.yaml"]
+run = "pnpm exec playwright test"
+
+[tasks."ci:router"]
+description = "Install the packages on a stock OpenWrt root filesystem and use them"
+vars = { system_packages = "apt:libatomic1" }
+enable_tools = ["node", "pnpm", "github:proot-me/proot"]
+depends = ["package"]
+sources = ["openwrt/**", "tests/router/**", "tests/change-plugin.ts", "tests/feed.ts", "vitest.config.js", "scripts/package.sh", "scripts/setup-openwrt.sh", "apps/**", "packages/**", "pnpm-lock.yaml"]
+run = "pnpm exec vitest run tests/router"
+
+# Not a `ci:` task, because it needs /dev/kvm, which most machines and the runners of the other checks don't have.
+# .forgejo/workflows/vm.yml runs the `vm:*` tasks on a runner that does.
+[tasks."vm:router"]
+description = "Boot OpenWrt in a virtual machine, install the packages and use them; needs /dev/kvm"
+vars = { system_packages = "apt:libatomic1 apt:openssh-client" }
+enable_tools = ["node", "pnpm", "github:cross-platform-actions/resources"]
+depends = ["package"]
+sources = ["openwrt/**", "tests/vm/**", "tests/change-plugin.ts", "tests/feed.ts", "vitest.config.js", "scripts/package.sh", "scripts/setup-openwrt.sh", "apps/**", "packages/**", "pnpm-lock.yaml"]
+# Each test file boots a router of its own. Four at once use up to 2.6 cores (Prometheus, the 7 days to 2026-12-28), and a
+# KVM runner is sure of 2 on a busy node, where a router then took more than its 45 s to start. Two at a time fit. The
+# variable, because the runner sets it too, and it outranks Vitest's configuration.
+# Context7: /vitest-dev/vitest, "VITEST_MAX_WORKERS"
+run = "VITEST_MAX_WORKERS=2 pnpm exec vitest run tests/vm"

@@ -1,0 +1,52 @@
+@import 'tailwindcss';
+@import '@lanvyr/ui/tokens.css';
+
+@layer components {
+	.title {
+		@apply text-[27px] leading-tight font-semibold tracking-tight lg:text-[40px] lg:leading-[1.1] lg:tracking-[-0.03em];
+	}
+
+	/* A line of a list that opens something. */
+	.item {
+		@apply -mx-3 flex min-h-11 w-[calc(100%+1.5rem)] items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-raised/60;
+	}
+
+	.button-primary {
+		@apply flex h-12 items-center justify-center rounded-lg bg-accent px-4 font-semibold text-on-accent hover:bg-accent-strong active:translate-y-px disabled:cursor-progress disabled:opacity-60;
+	}
+
+	.button-quiet {
+		@apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-edge px-4 font-semibold hover:bg-ink/8 active:translate-y-px;
+	}
+
+	.field {
+		@apply h-11 w-full min-w-0 rounded-lg border border-edge bg-surface px-3 placeholder:text-ink-muted focus-visible:-outline-offset-2 aria-invalid:border-bad;
+	}
+
+	/* A value that opens its form. The pointer finds it by its highlight, which a touchscreen doesn't have. */
+	.editable {
+		@media (hover: none) {
+			@apply underline decoration-edge decoration-dotted underline-offset-4;
+		}
+	}
+
+	.nav {
+		@apply flex min-h-11 items-center gap-3 rounded-lg px-3 font-medium text-ink-muted hover:bg-raised/60 hover:text-ink aria-[current]:bg-raised aria-[current]:text-ink;
+	}
+
+	.link {
+		@apply font-medium text-accent underline decoration-1 underline-offset-4 hover:text-accent-strong hover:decoration-2;
+	}
+}
+
+/* A device comes in from the side. Pages change at once: a view transition would first take a picture of the old one. */
+@media (prefers-reduced-motion: no-preference) {
+	[data-panel] {
+		animation: arrive 250ms var(--ease-out-expo);
+	}
+}
+@keyframes arrive {
+	from {
+		translate: 24px;
+	}
+}

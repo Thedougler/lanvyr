@@ -1,0 +1,105 @@
+/* Lanvyr's design tokens. Components use these names, never a raw color, so both themes stay complete. */
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+
+/* Context7: /tailwindlabs/tailwindcss.com, "@theme inline" */
+@theme inline {
+	--font-sans: 'Inter Variable', system-ui, sans-serif;
+	--font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+
+	/* Motion: 120 ms for a control, at most 250 ms for a change of place. It starts fast and settles. */
+	--default-transition-duration: 120ms;
+	--ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+	--color-canvas: var(--canvas);
+	--color-surface: var(--surface);
+	--color-raised: var(--raised);
+	--color-line: var(--line);
+	--color-edge: var(--edge);
+	--color-ink: var(--ink);
+	--color-ink-muted: var(--ink-muted);
+	--color-accent: var(--accent);
+	--color-accent-strong: var(--accent-strong);
+	--color-on-accent: var(--on-accent);
+
+	--color-ok: var(--ok);
+	--color-ok-lane: var(--ok-lane);
+	--color-warn: var(--warn);
+	--color-warn-surface: var(--warn-surface);
+	--color-warn-line: var(--warn-line);
+	--color-bad: var(--bad);
+	--color-bad-surface: var(--bad-surface);
+	--color-bad-line: var(--bad-line);
+}
+
+/* The first value is the light theme's, the second the dark theme's. */
+:root {
+	color-scheme: light dark;
+
+	--canvas: light-dark(oklch(97.5% 0.003 255), oklch(17% 0.006 255));
+	--surface: light-dark(oklch(100% 0 0), oklch(21% 0.007 255));
+	--raised: light-dark(oklch(93.5% 0.006 255), oklch(26% 0.01 255));
+	--line: light-dark(oklch(88% 0.006 255), oklch(30% 0.009 255));
+	/* The border of a control, which has to stand out from what is behind it. */
+	--edge: light-dark(oklch(62% 0.012 255), oklch(54% 0.014 255));
+	--ink: light-dark(oklch(23% 0.012 255), oklch(95% 0.004 255));
+	--ink-muted: light-dark(oklch(45% 0.014 255), oklch(75% 0.012 255));
+	--accent: light-dark(oklch(47% 0.1 195), oklch(80% 0.1 195));
+	--accent-strong: light-dark(oklch(40% 0.09 195), oklch(86% 0.09 195));
+	--on-accent: light-dark(oklch(99% 0.005 195), oklch(20% 0.03 195));
+
+	/* States of the network. Each one also has an icon and a word. */
+	--ok: light-dark(oklch(50% 0.11 160), oklch(77% 0.11 160));
+	--ok-lane: light-dark(oklch(84% 0.06 160), oklch(37% 0.04 160));
+	--warn: light-dark(oklch(50% 0.11 70), oklch(82% 0.12 80));
+	--warn-surface: light-dark(oklch(97% 0.025 80), oklch(24% 0.03 80));
+	--warn-line: light-dark(oklch(85% 0.07 80), oklch(42% 0.07 80));
+	--bad: light-dark(oklch(52% 0.19 27), oklch(74% 0.16 27));
+	--bad-surface: light-dark(oklch(96.5% 0.018 27), oklch(23.5% 0.035 27));
+	--bad-line: light-dark(oklch(84% 0.07 27), oklch(41% 0.085 27));
+}
+
+@layer base {
+	body {
+		background: var(--canvas);
+		color: var(--ink);
+		font-family: var(--font-sans);
+		accent-color: var(--accent);
+		caret-color: var(--accent);
+		scrollbar-color: var(--edge) transparent;
+	}
+
+	/* A control answers the pointer at once, and lets go softly. */
+	a,
+	button,
+	summary,
+	input,
+	tr {
+		transition: 120ms ease-out;
+		transition-property: color, background-color, border-color, translate;
+	}
+
+	:is(a, button, summary, input, tr):hover {
+		transition-duration: 0s;
+	}
+
+	h1,
+	h2 {
+		text-wrap: balance;
+	}
+
+	time,
+	code {
+		font-variant-numeric: tabular-nums;
+	}
+
+	::selection {
+		background: var(--accent);
+		color: var(--on-accent);
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 3px;
+	}
+}

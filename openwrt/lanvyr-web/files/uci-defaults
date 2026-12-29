@@ -1,0 +1,17 @@
+#!/bin/sh
+# uhttpd looks for its `index_page` files before index.html, which stays LuCI's and opens again without this setting.
+# Source: https://github.com/openwrt/uhttpd/blob/93b05e0b65d9/main.c, init_defaults_post
+uci -q del_list uhttpd.main.index_page=lanvyr.html
+uci add_list uhttpd.main.index_page=lanvyr.html
+# uhttpd.json says that Lanvyr's scripts and styles are compressed, and how long a browser keeps each file:
+# - SCRIPT_NAME is the file that uhttpd found, so an error page and LuCI's files get no header.
+# - The command `no-cache` always sends the page. Otherwise uhttpd compares inode, size, and date, and two versions built
+#   with one SDK have the same size and date.
+# - uhttpd runs only the first statement in `request`, so a list holds them all.
+# - With a rules file, uhttpd redirects a folder's address without its slash twice.
+# Source: https://github.com/openwrt/uhttpd/blob/93b05e0b65d9/handler.c, uh_handler_add and handle_var, and file.c,
+# uh_file_mktag and uh_file_data
+uci -q del_list uhttpd.main.json_script=/usr/share/lanvyr/uhttpd.json
+uci add_list uhttpd.main.json_script=/usr/share/lanvyr/uhttpd.json
+uci commit uhttpd
+exit 0

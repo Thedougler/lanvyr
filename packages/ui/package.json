@@ -1,0 +1,13 @@
+{
+	"name": "@lanvyr/ui",
+	"private": true,
+	"type": "module",
+	"license": "Apache-2.0",
+	"exports": {
+		"./tokens.css": "./src/tokens.css"
+	},
+	"dependencies": {
+		"@fontsource-variable/inter": "6.0.1",
+		"@fontsource-variable/jetbrains-mono": "6.0.1"
+	}
+}
