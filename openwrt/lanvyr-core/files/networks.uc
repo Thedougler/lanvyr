@@ -306,13 +306,13 @@ function address_of_interface(iface) {
 	return ipv4 ? { address: ipv4.address, mask: ipv4.mask } : null;
 }
 
-// The ranges that the running dnsmasq gives out, as its configuration has them. procd starts it in a jail that keeps the
-// file it started with, also after its init script has replaced that file. It writes its PID file once it has accepted the
-// configuration, and removes it when it ends.
+// The ranges that each running dnsmasq gives out, as its configuration has them, by the name of its section. procd starts
+// it in a jail that keeps the file it started with, also after its init script has replaced that file. It writes its PID file
+// once it has accepted the configuration, and removes it when it ends.
 // Sources: https://github.com/openwrt/openwrt/blob/v25.12.7/package/network/services/dnsmasq/files/dnsmasq.init,
 // dnsmasq_start, and https://thekelleys.org.uk/gitweb/?p=dnsmasq.git;a=blob;f=src/dnsmasq.c;hb=refs/tags/v2.93, `runfile`
 function running_ranges() {
-	let found = [];
+	let found = {};
 	for (let file in glob('/proc/[0-9]*/cmdline')) {
 		let command = split(readfile(file) ?? '', '\0');
 		if (!match(command[0], /(^|\/)dnsmasq$/))
@@ -321,11 +321,12 @@ function running_ranges() {
 		let argument = (flag) => root + command[index(command, flag) + 1];
 		if (!('-C' in command) || !('-x' in command) || !access(argument('-x')))
 			continue;
+		let ranges = found[replace(argument('-C'), /^.*\/dnsmasq\.conf\./, '')] = [];
 		for (let line in split(readfile(argument('-C')) ?? '', '\n')) {
 			// A range can be only for devices with some tags, and have options behind it.
 			let range = match(line, /^dhcp-range=(tag:[^,]*,)*([^ ]+)/);
 			if (range)
-				push(found, range[2]);
+				push(ranges, range[2]);
 		}
 	}
 	return found;
@@ -365,11 +366,14 @@ function dhcp_of(uci, iface, running) {
 	let lease = time ? int(time[1]) * { '': 1, s: 1, m: 60, h: 3600, d: 86400, w: 604800 }[time[2]] : null;
 	let expected = join(',', [ `set:${dhcp.networkid ?? iface.interface}`, from, server.fixed ? 'static' : to,
 		address_of(0xffffffff - server.hosts), leasetime ]);
+	// Without an `instance`, every dnsmasq gives out the range.
+	let servers = dhcp.instance ? filter([ running[dhcp.instance] ], (ranges) => ranges != null) : values(running);
 	return {
 		range: server.fixed ? null : { from, to },
 		limits: { from: address_of(server.lowest), to: address_of(server.highest) },
 		lease,
-		applied: expected in running
+		applied: length(filter(servers, (ranges) => expected in ranges)) > 0,
+		running: length(servers) > 0
 	};
 }
 

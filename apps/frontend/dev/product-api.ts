@@ -149,7 +149,8 @@ const dhcp = (network: string, from: number, to: number, lease: number | null) =
 	range: { from: `${network}.${from}`, to: `${network}.${to}` },
 	limits: { from: `${network}.1`, to: `${network}.254` },
 	lease,
-	applied: true
+	applied: true,
+	running: true
 });
 
 /** One interface for each band, with a password, and running. */
@@ -478,6 +479,13 @@ export const scenarios: Record<string, Scenario> = {
 			},
 			...clients
 		]
+	},
+	// The DHCP server has ended.
+	'dhcp-stopped': {
+		networks: networks.map((network) => ({
+			...network,
+			dhcp: network.dhcp && { ...network.dhcp, applied: false, running: false }
+		}))
 	},
 	unreachable: { fails: 'unreachable' },
 	missing: { fails: 'missing' },

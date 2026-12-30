@@ -3,7 +3,15 @@ import { resolve } from '$app/paths';
 import type { Entries, Entry } from '#lib/search.ts';
 import { settingQuery } from '#lib/setting.ts';
 import { text } from '#lib/text.ts';
-import { dhcpKey, factKey, networkKey, portsKey, wifiKey } from './settings.ts';
+import {
+	answerOf,
+	dhcpKey,
+	dhcpStopped,
+	factKey,
+	networkKey,
+	portsKey,
+	wifiKey
+} from './settings.ts';
 
 const names = text.networks;
 const { words, wifiName, wifiPassword, secret, of } = text.search;
@@ -100,16 +108,21 @@ function networkEntries(network: Network): Entry[] {
 			at(factKey('address', network)),
 			address !== null
 		),
-		setting(
-			names.dhcp,
-			words.dhcp,
-			dhcp?.range
-				? `${dhcp.range.from} ${names.to} ${dhcp.range.to}`
-				: dhcp
-					? names.fixed
-					: names.noDhcp,
-			at(dhcpKey(network), dhcp?.range ? 'first' : undefined)
-		),
+		{
+			...setting(
+				names.dhcp,
+				words.dhcp,
+				!dhcp
+					? names.noDhcp
+					: !dhcp.running
+						? names.dhcpStopped
+						: dhcp.range
+							? `${dhcp.range.from} ${names.to} ${dhcp.range.to}`
+							: names.fixed,
+				at(dhcpKey(network), dhcp?.range ? 'first' : undefined)
+			),
+			failed: dhcpStopped([network])
+		},
 		...(dhcp?.range
 			? [
 					setting(
@@ -157,7 +170,8 @@ export const entries: Entries = ({ networks }) => [
 		kind: 'page',
 		name: text.nav.networks,
 		words: words.networks,
-		value: networks && names.title(networks.length),
+		value: networks && answerOf(networks),
+		failed: dhcpStopped(networks ?? []),
 		href: resolve('/networks/[[row]]', {})
 	},
 	...(networks ?? []).flatMap(networkEntries)

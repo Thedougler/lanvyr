@@ -148,7 +148,9 @@ export const networks = z.object({
 					/** Null when devices keep their address for good. */
 					lease: optional(age),
 					/** Whether the DHCP server runs what the configuration says. */
-					applied: z.boolean()
+					applied: z.boolean(),
+					/** Whether the DHCP server runs at all, maybe with other settings. */
+					running: z.boolean()
 				})
 			),
 			ipv6: z.array(subnet),

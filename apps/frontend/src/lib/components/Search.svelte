@@ -3,6 +3,7 @@
 	// Context7: /mdn/content, "combobox aria-activedescendant listbox"
 	import { untrack, type Component } from 'svelte';
 	import AppWindow from '@lucide/svelte/icons/app-window';
+	import CircleX from '@lucide/svelte/icons/circle-x';
 	import Laptop from '@lucide/svelte/icons/laptop-minimal';
 	import Network from '@lucide/svelte/icons/network';
 	import SearchIcon from '@lucide/svelte/icons/search';
@@ -112,12 +113,16 @@
 	$effect(() => optionAt(active)?.scrollIntoView({ block: 'nearest' }));
 </script>
 
-{#snippet result({ kind, name, value, code }: Entry)}
+{#snippet result({ kind, name, value, code, failed }: Entry)}
 	{const Icon = $derived(icons[kind])}
 	<Icon size={20} class="shrink-0 text-ink-muted" aria-hidden="true" />
 	<span class="min-w-0 grow">
 		<span class="block font-medium wrap-anywhere">{name}</span>
-		{#if value}
+		{#if value && failed}
+			<span class="flex items-center gap-1.5 text-[15px] leading-5.5 text-bad">
+				<CircleX size={16} class="shrink-0" aria-hidden="true" />{value}
+			</span>
+		{:else if value}
 			<span
 				class={[
 					'block truncate leading-5.5 text-ink-muted',

@@ -93,6 +93,14 @@ test('puts the focus on what a page only shows', async ({ page }) => {
 	}
 });
 
+test('says that DHCP isn’t running in place of the range', async ({ page }) => {
+	await open(page, 'dhcp-stopped');
+	await search(page, 'gives out home');
+	await expect(results(page).first()).toContainText('Gives out (DHCP), Home Network');
+	await expect(results(page).first()).toContainText('Not running');
+	await expect(results(page).first()).not.toContainText('192.168.1.100');
+});
+
 test('finds networks and Wi-Fi networks', async ({ page }) => {
 	await open(page);
 	for (const [words, name] of [

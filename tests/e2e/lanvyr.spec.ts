@@ -746,6 +746,18 @@ test.describe('changing what a network gives out', () => {
 		]);
 	});
 
+	test('says when DHCP isn’t running, and doesn’t show the range as given out', async ({
+		page
+	}) => {
+		await openNetworks(page, 'dhcp-stopped');
+		await expect(heading(page)).toHaveText('DHCP isn’t running');
+		await expect(page.getByText('If this stays, restart the router.')).toHaveCount(1);
+		await expect(given(page, 'Home Network')).toHaveText('Not running');
+		await expect(given(page, 'Management')).toHaveText('Off');
+		await edit(page, 'Home Network').click();
+		await expect(first(page)).toHaveValue('192.168.1.100');
+	});
+
 	test('offers nothing to change where DHCP is off', async ({ page }) => {
 		await openNetworks(page);
 		await expect(given(page, 'Management')).toHaveText('Off');
@@ -1095,7 +1107,7 @@ test.describe('every page', () => {
 			route: '/devices',
 			session: true
 		})),
-		...['default', 'quiet', 'long'].map((scenario) => ({
+		...['default', 'quiet', 'long', 'dhcp-stopped'].map((scenario) => ({
 			scenario,
 			route: '/networks',
 			session: true

@@ -15,6 +15,8 @@ export type Entry = {
 	value?: string | undefined;
 	/** The value is an address. */
 	code?: boolean;
+	/** The value says that it doesn't work. */
+	failed?: boolean;
 } & (
 	| {
 			href: string;

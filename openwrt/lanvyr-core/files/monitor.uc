@@ -8,6 +8,7 @@ import * as uloop from 'uloop';
 import { connect, STATUS_NOT_FOUND, STATUS_UNKNOWN_ERROR } from 'ubus';
 import { connection_states, find_uplink, first_problem, probe } from './connection.uc';
 import { address_of, find_clients, is_reachable, was_heard } from './clients.uc';
+import { keep_dnsmasq } from './dnsmasq.uc';
 import { is_on, publish_features } from './features.uc';
 import { home_networks, wifi_networks } from './networks.uc';
 
@@ -363,5 +364,7 @@ if (!ubus.publish('lanvyr.network', methods))
 	die(`Can't publish lanvyr.network: ${ubus.error()}`);
 if (!publish_features(ubus, args))
 	die(`Can't publish lanvyr.features: ${ubus.error()}`);
+if (!keep_dnsmasq(ubus))
+	die(`Can't subscribe to procd's services: ${ubus.error()}`);
 timer = uloop.timer(0, check);
 uloop.run();

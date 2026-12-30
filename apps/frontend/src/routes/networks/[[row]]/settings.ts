@@ -1,5 +1,13 @@
-// The ids of the settings on this page. The address of a setting has them too.
+// What the page and the search both say about the networks, and the ids of the settings on this page. The address of a
+// setting has them too.
 import type { Network } from '@lanvyr/api-client';
+import { text } from '#lib/text.ts';
+
+export const dhcpStopped = (networks: Network[]) =>
+	networks.some(({ dhcp }) => dhcp && !dhcp.running);
+/** How the networks are now, in a few words. */
+export const answerOf = (networks: Network[]) =>
+	dhcpStopped(networks) ? text.networks.dhcpStoppedTitle : text.networks.title(networks.length);
 
 export const networkKey = ({ name }: Network) => `network:${name}`;
 export const factKey = (fact: string, { name }: Network) => `${fact}:${name}`;

@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The networks side by side, one column each, so that a difference between two of them shows as one.
 	import type { Network } from '@lanvyr/api-client';
+	import CircleX from '@lucide/svelte/icons/circle-x';
 	import Icon from '@lucide/svelte/icons/network';
 	import { tick, type Snippet } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
@@ -13,7 +14,15 @@
 	import { useClients, useNetworks } from '#lib/queries.ts';
 	import { focusSetting, linkedSetting, type LinkedSetting } from '#lib/setting.ts';
 	import { text } from '#lib/text.ts';
-	import { dhcpKey, factKey, networkKey, portsKey, wifiKey } from './settings.ts';
+	import {
+		answerOf,
+		dhcpKey,
+		dhcpStopped,
+		factKey,
+		networkKey,
+		portsKey,
+		wifiKey
+	} from './settings.ts';
 
 	const networks = useNetworks();
 	const clients = useClients();
@@ -236,16 +245,22 @@
 {#snippet dhcp(network: Network)}
 	{const { dhcp, name } = $derived(network)}
 	{#snippet value()}
-		<span class="editable">
-			{#if dhcp?.range}
-				<span class="font-mono text-sm">{dhcp.range.from}</span>
-				{words.to}
-				<span class="font-mono text-sm">{dhcp.range.to}</span>
-			{:else}
-				{@render missing(words.fixed)}
-			{/if}
-		</span>
-		<span class="block text-[15px] text-ink-muted">{words.lease(dhcp?.lease ?? null)}</span>
+		{#if dhcp?.running}
+			<span class="editable">
+				{#if dhcp.range}
+					<span class="font-mono text-sm">{dhcp.range.from}</span>
+					{words.to}
+					<span class="font-mono text-sm">{dhcp.range.to}</span>
+				{:else}
+					{@render missing(words.fixed)}
+				{/if}
+			</span>
+			<span class="block text-[15px] text-ink-muted">{words.lease(dhcp.lease)}</span>
+		{:else}
+			<span class="editable flex items-center gap-1.5 text-bad">
+				<CircleX size={16} class="shrink-0" aria-hidden="true" />{words.dhcpStopped}
+			</span>
+		{/if}
 	{/snippet}
 	{#if !dhcp}
 		{@render missing(words.noDhcp)}
@@ -267,6 +282,7 @@
 {/snippet}
 
 {#snippet sideBySide()}
+	{#if dhcpStopped(all)}<p class="mt-2 text-lg text-ink-muted">{words.dhcpStoppedHelp}</p>{/if}
 	<!-- More networks than fit are reached by scrolling, with the keyboard too. -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<div
@@ -326,7 +342,7 @@
 <FeaturePage
 	name={text.nav.networks}
 	source={networks}
-	answer={networks.data ? words.title(all.length) : words.loading}
+	answer={networks.data ? answerOf(all) : words.loading}
 	{rows}
 	href={(row?: string) => resolve('/networks/[[row]]', row ? { row } : {})}
 />
