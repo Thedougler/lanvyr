@@ -1,6 +1,6 @@
 <script lang="ts">
 	// In place of a page whose data can't be read.
-	import { ApiError } from '@lanvyr/api-client';
+	import { noticeOf } from '#lib/notice.ts';
 	import { text } from '#lib/text.ts';
 
 	interface Props {
@@ -12,13 +12,7 @@
 	}
 	let { error, last, verdict = false }: Props = $props();
 
-	let notice = $derived(
-		error instanceof ApiError && error.reason === 'unreachable'
-			? text.unreachable
-			: error instanceof ApiError && error.reason === 'missing'
-				? text.notRunning
-				: text.failed
-	);
+	let notice = $derived(noticeOf(error));
 </script>
 
 <svelte:head><title>{notice.title} · {text.product}</title></svelte:head>

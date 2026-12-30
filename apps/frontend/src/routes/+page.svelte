@@ -13,7 +13,6 @@
 	import PartIcon from '#lib/components/PartIcon.svelte';
 	import SignalBars from '#lib/components/SignalBars.svelte';
 	import {
-		currentState,
 		findPart,
 		incidents,
 		isWeak,
@@ -26,11 +25,10 @@
 	import { lasting } from '#lib/motion.ts';
 	import { useClients, useHealth } from '#lib/queries.ts';
 	import { text } from '#lib/text.ts';
+	import { partNames, statesOf, troubleOf, verdictOf } from '#lib/verdict.ts';
 
 	const health = useHealth();
 	const clients = useClients();
-
-	const names: PartName[] = ['internet', 'provider', 'cable', 'router', 'wifi', 'wired'];
 
 	let data = $derived(health.data);
 	/** When the router answered. The board stands before that too, with nothing checked. */
@@ -59,39 +57,15 @@
 			: { incident, ended: ended(incident), moment: at(incident.middle).getTime() };
 	}
 
-	let states = $derived(
-		Object.fromEntries(names.map((name) => [name, currentState(findPart(data, name))])) as Record<
-			PartName,
-			PartState
-		>
-	);
+	let states = $derived(statesOf(data));
 
 	let devices = $derived(
 		clients.error || clients.data?.checked == null ? undefined : clients.data.clients
 	);
 	let weak = $derived(sortClients(devices?.filter(isWeak) ?? []));
 
-	/** What is wrong, and the row that says what to try. */
-	let trouble = $derived.by(
-		(): { topic: Parameters<typeof Help>[1]['topic']; row: PartName } | undefined => {
-			if (!data) return;
-			if (data.problem) {
-				const row = names.find((name) => states[name] === 'down') ?? 'internet';
-				return { topic: data.problem, row };
-			}
-			if (states.internet === 'unstable') return { topic: 'unstable', row: 'internet' };
-			if (states.wired === 'down') return { topic: 'wired', row: 'wired' };
-			if (states.wifi === 'down') return { topic: 'wifi', row: 'wifi' };
-		}
-	);
-
-	let verdict = $derived.by(() => {
-		const { verdict } = text;
-		if (data?.checked == null) return verdict.checking;
-		if (data.problem) return verdict.problems[data.problem];
-		if (states.internet === 'unchecked') return verdict.unchecked;
-		return trouble ? verdict[trouble.topic as 'unstable' | 'wired' | 'wifi'] : verdict.ok;
-	});
+	let trouble = $derived(troubleOf(data));
+	let verdict = $derived(verdictOf(data));
 
 	function now(name: PartName): string {
 		const state = states[name];
@@ -121,7 +95,9 @@
 
 	// A router without Wi-Fi has no such row.
 	let rows = $derived(
-		data?.checked == null ? names : names.filter((name) => findPart(data, name) !== undefined)
+		data?.checked == null
+			? partNames
+			: partNames.filter((name) => findPart(data, name) !== undefined)
 	);
 	let past = $derived(data ? incidents(data) : []);
 	const signs = {

@@ -60,9 +60,9 @@
 		}
 	}
 
-	// Before the page closes the device.
+	// Before the page closes the device. In a dialog in front of the page, Escape is about that one.
 	function onkeydown(event: KeyboardEvent) {
-		if (event.key !== 'Escape' || !asking) return;
+		if (event.key !== 'Escape' || !asking || (event.target as Element).closest('dialog')) return;
 		event.stopImmediatePropagation();
 		asking = false;
 	}
@@ -99,6 +99,7 @@
 {#if feature}
 	<section
 		bind:this={section}
+		id="wake"
 		tabindex="-1"
 		aria-label={words.title}
 		class="mt-7 rounded-sm border-t border-line pt-6"
@@ -181,6 +182,7 @@
 			{:else}
 				<button
 					data-turn-off
+					name="turn-off"
 					class="mt-6 block min-h-11 text-ink-muted underline decoration-1 underline-offset-4 hover:text-ink"
 					onclick={() => (asking = true)}
 				>

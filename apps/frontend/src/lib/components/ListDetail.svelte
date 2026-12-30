@@ -7,6 +7,7 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { lasting } from '#lib/motion.ts';
 	import type { Source } from '#lib/queries.ts';
+	import { focusSetting, linkedSetting } from '#lib/setting.ts';
 	import { wide } from '#lib/wide.ts';
 	import Notice from './Notice.svelte';
 
@@ -33,7 +34,8 @@
 
 	const rowOf = (id: string) => document.getElementById(`row-${id}`);
 
-	// Says which row somebody opened, also to a screen reader. The one that is open by default is silent.
+	// Says which row somebody opened, also to a screen reader. The one that is open by default is silent. A setting in the
+	// address comes first.
 	let arrived = $state(false);
 	let last: string | undefined;
 	afterNavigate(() => {
@@ -44,7 +46,8 @@
 	});
 	$effect(() => {
 		if (!arrived || !heading) return;
-		heading.focus();
+		const linked = linkedSetting();
+		if (!linked || !focusSetting(linked)) heading.focus();
 		arrived = false;
 	});
 

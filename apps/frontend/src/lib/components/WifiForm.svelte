@@ -59,6 +59,7 @@
 	<Field
 		bind:input={nameField}
 		bind:value={name}
+		name="ssid"
 		label={words.name}
 		error={tried ? nameError : undefined}
 	/>
@@ -67,6 +68,7 @@
 		<Field
 			bind:input={passwordField}
 			bind:value={password}
+			name="passphrase"
 			label={words.password}
 			placeholder={words.unchanged}
 			error={tried ? passwordError : undefined}

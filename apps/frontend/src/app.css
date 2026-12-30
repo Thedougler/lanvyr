@@ -43,8 +43,20 @@
 		@apply flex min-h-11 items-center gap-3 rounded-lg px-3 font-medium text-ink-muted hover:bg-raised/60 hover:text-ink aria-[current]:bg-transparent aria-[current]:text-ink;
 	}
 
+	/* What the search led to. It isn't a control, so the browser shows no focus after a press with the pointer. */
+	.found:focus {
+		@apply rounded-sm outline-2 outline-offset-3 outline-accent;
+	}
+
 	.link {
 		@apply font-medium text-accent underline decoration-1 underline-offset-4 hover:text-accent-strong hover:decoration-2;
+	}
+}
+
+/* On a phone, the bar at the top stays in front of the page, and a control that gets the focus isn't behind it. */
+@media (width < 64rem) {
+	:root {
+		scroll-padding-top: 5rem;
 	}
 }
 

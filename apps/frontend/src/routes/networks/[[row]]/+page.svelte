@@ -3,6 +3,7 @@
 	import type { Network } from '@lanvyr/api-client';
 	import Icon from '@lucide/svelte/icons/network';
 	import { tick, type Snippet } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import DhcpForm from '#lib/components/DhcpForm.svelte';
 	import FeaturePage from '#lib/components/FeaturePage.svelte';
@@ -10,7 +11,9 @@
 	import PortsForm from '#lib/components/PortsForm.svelte';
 	import WifiForm from '#lib/components/WifiForm.svelte';
 	import { useClients, useNetworks } from '#lib/queries.ts';
+	import { focusSetting, linkedSetting, type LinkedSetting } from '#lib/setting.ts';
 	import { text } from '#lib/text.ts';
+	import { dhcpKey, factKey, networkKey, portsKey, wifiKey } from './settings.ts';
 
 	const networks = useNetworks();
 	const clients = useClients();
@@ -22,10 +25,7 @@
 
 	let unsorted = $derived(clients.data?.clients.some(({ network }) => network === null));
 
-	// The setting that is being changed. Every answer of the router brings new objects, so a Wi-Fi goes by its interfaces.
-	const keyOf = ({ sections }: Network['wifi'][number]) => sections.join(' ');
-	const dhcpKey = ({ name }: Network) => `dhcp:${name}`;
-	const portsKey = ({ name }: Network) => `ports:${name}`;
+	/** The setting that is being changed. */
 	let changing = $state<string>();
 	async function stopChanging() {
 		const button = `change ${changing}`;
@@ -34,8 +34,22 @@
 		document.getElementById(button)?.focus();
 	}
 
+	// The setting in the address, which waits until the router has answered.
+	let linked = $state.raw<LinkedSetting>();
+	afterNavigate(() => {
+		linked = linkedSetting();
+	});
+	$effect(() => {
+		if (!linked || !all.length) return;
+		const target = linked;
+		linked = undefined;
+		if (target.field) changing = target.setting;
+		void tick().then(() => focusSetting(target));
+	});
+
 	const words = text.networks;
 	interface Fact {
+		key: string;
 		label: string;
 		cell: Snippet<[Network]>;
 		/** A row that no network has anything for is left out. */
@@ -47,14 +61,19 @@
 	let facts = $derived(
 		(
 			[
-				{ label: words.reach, cell: reach, first: true },
-				{ label: words.devices, cell: devices },
-				{ label: words.wifi, cell: wifi, shown: all.some(({ wifi }) => wifi.length) },
-				{ label: words.ports, cell: ports, first: true },
-				{ label: words.vlan, cell: vlan, shown: all.some(({ vlans }) => vlans.length) },
-				{ label: words.address, cell: address },
-				{ label: words.dhcp, cell: dhcp },
-				{ label: words.ipv6, cell: ipv6, shown: all.some(({ ipv6 }) => ipv6.length) }
+				{ key: 'reach', label: words.reach, cell: reach, first: true },
+				{ key: 'devices', label: words.devices, cell: devices },
+				{ key: 'wifi', label: words.wifi, cell: wifi, shown: all.some(({ wifi }) => wifi.length) },
+				{ key: 'ports', label: words.ports, cell: ports, first: true },
+				{
+					key: 'vlan',
+					label: words.vlan,
+					cell: vlan,
+					shown: all.some(({ vlans }) => vlans.length)
+				},
+				{ key: 'address', label: words.address, cell: address },
+				{ key: 'dhcp', label: words.dhcp, cell: dhcp },
+				{ key: 'ipv6', label: words.ipv6, cell: ipv6, shown: all.some(({ ipv6 }) => ipv6.length) }
 			] satisfies Fact[] as Fact[]
 		).filter(({ shown = true }) => shown)
 	);
@@ -138,36 +157,34 @@
 	{/if}
 {/snippet}
 
-{#snippet wifiEntry(entry: Network['wifi'][number])}
-	{const { ssid, security, bands, isolated, sections } = $derived(entry)}
+{#snippet wifiEntry(entry: Network['wifi'][number], key: string | undefined)}
+	{const { ssid, isolated } = $derived(entry)}
 	{#snippet value()}
-		<span class={{ editable: sections.length }}>{ssid ?? words.unnamed}</span>
+		<span class={{ editable: key }}>{ssid ?? words.unnamed}</span>
 		<span class="block text-[15px] text-ink-muted">
-			{[
-				...(bands.length ? [words.bands(bands)] : []),
-				security ? words.security[security] : words.unknown
-			].join(', ')}
+			{words.radio(entry)}
 		</span>
 		{#if isolated}
 			<span class="block text-[15px] text-ink-muted">{words.isolated}</span>
 		{/if}
 	{/snippet}
-	{#if sections.length}
-		{@render editable(keyOf(entry), text.changeWifi.open(ssid ?? words.unnamed), value)}
+	{#if key}
+		{@render editable(key, text.changeWifi.open(ssid ?? words.unnamed), value)}
 	{:else}
 		{@render value()}
 	{/if}
 {/snippet}
 
-{#snippet wifi({ wifi }: Network)}
-	{#if wifi.length}
+{#snippet wifi(network: Network)}
+	{#if network.wifi.length}
 		<ul class="space-y-5">
-			{#each wifi as entry, index (index)}
-				<li>
-					{#if changing === keyOf(entry)}
+			{#each network.wifi as entry, index (index)}
+				{const key = $derived(wifiKey(network, entry))}
+				<li id={key}>
+					{#if key && changing === key}
 						<WifiForm wifi={entry} onclose={stopChanging} />
 					{:else}
-						{@render wifiEntry(entry)}
+						{@render wifiEntry(entry, key)}
 					{/if}
 				</li>
 			{/each}
@@ -276,7 +293,11 @@
 				class="max-lg:not-first-of-type:mt-10 lg:row-span-full lg:grid lg:grid-rows-subgrid"
 			>
 				<div class="lg:px-3">
-					<h2 class="flex items-start gap-2.5 leading-6 font-semibold wrap-anywhere">
+					<h2
+						id={networkKey(network)}
+						tabindex="-1"
+						class="found flex items-start gap-2.5 leading-6 font-semibold wrap-anywhere"
+					>
 						<span class="mt-0.5"><NetworkIcon name={network.name} /></span>
 						{words.name(network.name)}
 					</h2>
@@ -291,7 +312,9 @@
 							]}
 						>
 							<dt class="text-ink-muted lg:sr-only">{fact.label}</dt>
-							<dd class="min-w-0 wrap-anywhere">{@render fact.cell(network)}</dd>
+							<dd id={factKey(fact.key, network)} tabindex="-1" class="found min-w-0 wrap-anywhere">
+								{@render fact.cell(network)}
+							</dd>
 						</div>
 					{/each}
 				</dl>

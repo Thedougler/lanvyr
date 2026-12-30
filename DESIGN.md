@@ -97,7 +97,7 @@ Do:
 - Make every control at least 44 px high.
 - Keep all text in `apps/frontend/src/lib/text.ts`.
 
-Components (7): Primary button, Quiet button, History bar, Changing a setting, Help, Keyboard, Focus
+Components (8): Primary button, Quiet button, History bar, Changing a setting, Help, Search, Keyboard, Focus
 Shared patterns (7): A list that is edited inline, A form with a preview, Turning on a feature with a package, A test before applying, A read-only setting, A chart over time, An empty state
 Map: docs/feature-map.md (where each feature goes)
 Map: packages/ui/src/tokens.css

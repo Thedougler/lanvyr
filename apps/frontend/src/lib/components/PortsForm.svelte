@@ -65,6 +65,7 @@
 			<label for="{id}-{name}" class="font-semibold wrap-anywhere">{name}</label>
 			<select
 				id="{id}-{name}"
+				{name}
 				{@attach index === 0 && focus}
 				bind:value={states[name]}
 				class="field"

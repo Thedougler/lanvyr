@@ -415,6 +415,17 @@ export const scenarios: Record<string, Scenario> = {
 		clients: []
 	},
 	'no-clients': { clients: [] },
+	// The size that the search has to keep up with: 300 devices, and as many more as there will be DNS names.
+	many: {
+		clients: Array.from({ length: 500 }, (_, index) => ({
+			mac: `02:00:00:00:${[index >> 8, index & 255].map((byte) => byte.toString(16).padStart(2, '0')).join(':')}`,
+			network: 'lan',
+			name: `Device-${index}`,
+			address: `10.0.${index >> 8}.${index & 255}`,
+			since: HOUR,
+			connection: wired(1000)
+		}))
+	},
 	long: {
 		networks: [
 			...networks,

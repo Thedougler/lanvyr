@@ -71,6 +71,7 @@
 		<Field
 			bind:input={firstField}
 			bind:value={first}
+			name="first"
 			label={words.first}
 			class="font-mono"
 			error={tried ? firstError : undefined}
@@ -78,6 +79,7 @@
 		<Field
 			bind:input={lastField}
 			bind:value={last}
+			name="last"
 			label={words.last}
 			class="font-mono"
 			error={tried ? lastError : undefined}
@@ -85,7 +87,7 @@
 	{/if}
 	<div class="flex flex-col gap-1.5">
 		<label for="{id}-lease" class="font-semibold">{words.lease}</label>
-		<select id="{id}-lease" bind:this={leaseField} bind:value={lease} class="field">
+		<select id="{id}-lease" name="lease" bind:this={leaseField} bind:value={lease} class="field">
 			{#each choices as seconds (seconds)}
 				<option value={seconds}>{words.leaseTime(seconds)}</option>
 			{/each}

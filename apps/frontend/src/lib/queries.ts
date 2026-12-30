@@ -25,6 +25,9 @@ export const queryClient = new QueryClient({
 			refetchInterval,
 			// Another page shows the last answer, and leaves the router alone until the next round.
 			staleTime: refetchInterval,
+			// The search opens with the last answers, however long ago somebody was on their page. There are only a few.
+			// Context7: /tanstack/query, "gcTime Infinity"
+			gcTime: Infinity,
 			// The next round asks again. The router is on the local network, so `navigator.onLine` says nothing about it.
 			retry: false,
 			networkMode: 'always'
@@ -40,6 +43,17 @@ export async function signedIn(id: string) {
 		queryClient.query({ queryKey: ['clients'], queryFn: () => getClients(id) })
 	]);
 	session.start(id);
+}
+
+/** Reads what the search needs and the first page might not. A page or the search says so when one of them fails. */
+export function readAhead() {
+	const id = session.id ?? '';
+	void Promise.allSettled([
+		queryClient.query({ queryKey: ['health'], queryFn: () => getHealth(id) }),
+		queryClient.query({ queryKey: ['clients'], queryFn: () => getClients(id) }),
+		queryClient.query({ queryKey: ['networks'], queryFn: () => getNetworks(id) }),
+		queryClient.query({ queryKey: ['features'], queryFn: () => getFeatures(id) })
+	]);
 }
 
 export function signedOut(ended: boolean) {

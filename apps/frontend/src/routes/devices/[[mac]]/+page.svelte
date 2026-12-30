@@ -89,8 +89,6 @@
 		return id === undefined ? undefined : { id, title: nameOf(id) };
 	});
 
-	const apple = /Mac|iPhone|iPad/.test(navigator.userAgent);
-
 	// The arrow keys move through the list, from the search field on.
 	let list = $state<HTMLElement>();
 	function onkeydown(event: KeyboardEvent) {
@@ -150,19 +148,12 @@
 				<input
 					id="find-device"
 					type="search"
-					aria-keyshortcuts="Control+K Meta+K"
 					{onkeydown}
 					bind:value={search}
 					placeholder={text.clients.search}
 					autocomplete="off"
-					class="peer h-11 w-full rounded-lg border border-edge bg-transparent pr-3 pl-9.5 placeholder:text-ink-muted"
+					class="h-11 w-full rounded-lg border border-edge bg-transparent pr-3 pl-9.5 placeholder:text-ink-muted"
 				/>
-				<kbd
-					aria-hidden="true"
-					class="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded-sm border border-line px-1.5 font-sans text-xs leading-5 text-ink-muted peer-focus:hidden peer-[:not(:placeholder-shown)]:hidden lg:block"
-				>
-					{text.clients.shortcut(apple)}
-				</kbd>
 			</label>
 			<div role="group" aria-label={text.clients.filter} class="-mx-2.5 flex flex-wrap">
 				{#each filters as { key, label, test } (key)}

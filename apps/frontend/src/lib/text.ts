@@ -8,6 +8,7 @@ import type {
 	PortState,
 	Problem
 } from '@lanvyr/api-client';
+import type { Kind } from './search.ts';
 
 const list = new Intl.ListFormat('en', { type: 'conjunction' });
 const hour12 = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12;
@@ -107,6 +108,79 @@ export const text = {
 		networks: 'Networks',
 		luci: 'Open LuCI',
 		signOut: 'Sign out'
+	},
+
+	search: {
+		title: 'Search',
+		/** The tooltip of its button. */
+		shortcut: (apple: boolean) => `Search (${apple ? '⌘K' : 'Ctrl K'})`,
+		placeholder: 'Setting, network, device, or action',
+		close: 'Close',
+		kinds: {
+			page: 'Page',
+			network: 'Network',
+			wifi: 'Wi-Fi',
+			device: 'Device',
+			setting: 'Setting',
+			action: 'Action'
+		} satisfies Record<Kind, string>,
+		found: (count: number) => plural(count, 'result'),
+		loading: 'Reading the router',
+		none: (query: string) => `Nothing in Lanvyr matches “${query}”.`,
+		missing: ({ title, detail }: { title: string; detail: string }) =>
+			`Some results are missing. ${title}. ${detail}`,
+		more: (shown: number, count: number) =>
+			`The first ${shown} of ${plural(count, 'result')}. Type more to find fewer.`,
+		/** A setting, and what it belongs to. */
+		of: (setting: string, owner: string) => `${setting}, ${owner}`,
+		wifiName: 'Wi-Fi name',
+		wifiPassword: 'Wi-Fi password',
+		/** In place of a password. */
+		secret: 'Not shown',
+		on: 'On',
+		off: 'Off',
+		/**
+		 * Other names that people search for: the exact network terms, and the names in UniFi.
+		 * Source: https://help.ui.com/hc/en-us/articles/9761080275607 (networks), /360012097513 (DHCP), /33402927617047
+		 * (ports), /32065480092951 (Wi-Fi), and /115003173168 (firewall)
+		 */
+		words: {
+			dashboard: ['Status', 'Overview', 'Internet', 'Health', 'Uptime', 'Outage'],
+			devices: ['Clients', 'Client devices', 'Hosts', 'Wi-Fi signal'],
+			wake: ['WoL', 'Magic packet', 'Power on', 'Turn on a device'],
+			networks: ['Network', 'Virtual network', 'VLAN', 'Subnet', 'LAN', 'WiFi', 'Wireless'],
+			network: ['Virtual network', 'Subnet'],
+			wifi: ['WiFi', 'Wireless'],
+			wifiName: ['SSID', 'Network name', 'Name'],
+			wifiPassword: ['Pre-shared key', 'PSK', 'Passphrase', 'WPA key', 'Security key'],
+			reach: [
+				'Firewall',
+				'Zone-based firewall',
+				'Zone matrix',
+				'Network isolation',
+				'Inter-VLAN routing',
+				'Internet access'
+			],
+			ports: [
+				'Port manager',
+				'Native VLAN',
+				'Tagged VLAN management',
+				'Switch ports',
+				'Untagged',
+				'Trunk port',
+				'Access port',
+				'Ethernet'
+			],
+			vlan: ['VLAN ID', 'Virtual network', '802.1Q'],
+			address: ['Gateway IP', 'Default gateway', 'Host address', 'Subnet', 'Netmask', 'Router IP'],
+			dhcp: ['DHCP range', 'DHCP pool', 'DHCP server', 'Address pool', 'IP range'],
+			first: ['DHCP start', 'Start of the range'],
+			last: ['DHCP end', 'End of the range'],
+			lease: ['DHCP lease time'],
+			ipv6: ['Prefix delegation', 'IPv6 prefix', 'IPv6 subnet', 'IPv6 address'],
+			luci: ['OpenWrt', 'Advanced settings'],
+			signOut: ['Log out', 'Logout', 'End session']
+		}
 	},
 
 	signIn: {
@@ -292,7 +366,6 @@ export const text = {
 		none: 'No devices are connected',
 		loading: 'Looking for devices',
 		search: 'Find a device',
-		shortcut: (apple: boolean) => (apple ? '⌘K' : 'Ctrl K'),
 		filter: 'Show',
 		filters: {
 			all: 'All',
@@ -343,6 +416,12 @@ export const text = {
 			wpa3: 'WPA3'
 		} satisfies Record<NonNullable<Network['wifi'][number]['security']>, string>,
 		isolated: 'Devices can’t see each other',
+		/** The bands and the security of a Wi-Fi. */
+		radio: ({ bands, security }: Network['wifi'][number]): string =>
+			[
+				...(bands.length ? [text.networks.bands(bands)] : []),
+				security ? text.networks.security[security] : text.networks.unknown
+			].join(', '),
 
 		ports: 'Cable ports',
 		noPorts: 'None',

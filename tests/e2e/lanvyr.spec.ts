@@ -496,12 +496,10 @@ test.describe('the devices', () => {
 		await expect(devices(page)).toHaveCount(8);
 	});
 
-	test('are found and walked through with the keyboard, from any page', async ({ page }) => {
-		await signedIn(page, 'default');
-		await expect(heading(page)).toHaveText('Everything works');
-		await page.keyboard.press('Control+k');
+	test('are walked through with the keyboard, from the search field on', async ({ page }) => {
+		await signedIn(page, 'default', '/devices');
 		const search = page.getByLabel('Find a device');
-		await expect(search).toBeFocused();
+		await search.focus();
 		await page.keyboard.press('ArrowDown');
 		await expect(devices(page).first()).toBeFocused();
 		await page.keyboard.press('ArrowDown');
@@ -509,14 +507,6 @@ test.describe('the devices', () => {
 		await page.keyboard.press('ArrowUp');
 		await page.keyboard.press('ArrowUp');
 		await expect(search).toBeFocused();
-	});
-
-	test('are found with the keyboard while the navigation covers them', async ({ page }) => {
-		test.skip(!onPhone(), 'A desktop has the side bar.');
-		await signedIn(page, 'default', '/devices');
-		await menuButton(page).click();
-		await page.keyboard.press('Control+k');
-		await expect(page.getByLabel('Find a device')).toBeFocused();
 	});
 
 	test('open with the keyboard, and close back to where it was', async ({ page }) => {
