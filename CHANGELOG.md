@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://git.nickdavenock.pro/Thedougler/lanvyr-src/compare/0.12.1...0.13.0) (2026-12-30)
+
+
+### Features
+
+* give the navigation, Devices and Networks the new layout ([#57](https://git.nickdavenock.pro/Thedougler/lanvyr-src/issues/57)) ([75aed0b](https://git.nickdavenock.pro/Thedougler/lanvyr-src/commit/75aed0b8d68a5c6b6854ddf5964b3feb45bc3042))
+
 ## [0.12.1](https://git.nickdavenock.pro/Thedougler/lanvyr-src/compare/0.12.0...0.12.1) (2026-12-28)
 
 
