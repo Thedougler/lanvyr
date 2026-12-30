@@ -825,40 +825,198 @@ test.describe('changing the cable ports of a network', () => {
 	const edit = (page: Page, network: string) =>
 		page.getByRole('button', { name: `Change the cable ports of ${network}`, exact: true });
 	const port = (page: Page, name: string) => page.getByRole('combobox', { name, exact: true });
+	/** A port in the form, with what is on its cable. */
+	const row = (page: Page, name: string) =>
+		page.getByRole('list', { name: 'Cable ports' }).getByRole('listitem').filter({ hasText: name });
 	const ports = (page: Page, network: string) =>
 		fact(page, network, 'Cable ports').getByRole('listitem');
+
+	/** Whether the network of the form also has the port, for devices that tell networks apart. */
+	const also = (page: Page, name: string) => row(page, name).getByRole('checkbox');
 
 	test('moves a port from one network to another, and confirms by itself', async ({ page }) => {
 		await openNetworks(page);
 		await edit(page, 'Guest').click();
 		await expect(port(page, 'lan1')).toBeFocused();
-		await expect(port(page, 'lan3')).toHaveValue('off');
-		await port(page, 'lan3').selectOption('On');
-		await expect(page.getByText('lan3 leaves Home Network.')).toBeVisible();
-		await port(page, 'lan4').selectOption('On, tagged');
-		await expect(page.getByText('lan4 leaves')).toHaveCount(0);
+		// Only this network gets or loses a port here.
+		await expect(port(page, 'lan3').getByRole('option')).toHaveText(['Home Network', 'Guest']);
+		await expect(port(page, 'lan3').locator('option:checked')).toHaveText('Home Network');
+		await port(page, 'lan3').selectOption('Guest');
+		await expect(row(page, 'lan3')).toContainText('lan3 leaves Home Network.');
+		await expect(row(page, 'lan3')).toContainText('Living-room-TV moves to Guest.');
+		// It's in the network now, so there's nothing to add.
+		await expect(also(page, 'lan3')).toHaveCount(0);
+		await row(page, 'lan4').getByText('Also in Guest (tagged)').click();
+		await expect(also(page, 'lan4')).toBeChecked();
+		await expect(row(page, 'lan4')).not.toContainText('leaves');
 		const calls = sent(page, 'set_ports');
 		await apply(page);
 		await expect(dialog(page)).toContainText(/Changing Guest.*is undone in \d+ seconds/s);
 		await expect(dialog(page)).toHaveCount(0);
+		await expect(edit(page, 'Guest')).toBeFocused();
 		await expect(ports(page, 'Guest')).toHaveText(['lan3', /^lan4\s+tagged$/]);
 		await expect(ports(page, 'Home Network')).toHaveText(['lan1', 'lan2']);
 		await expect(ports(page, 'IoT')).toHaveText([/^lan3\s+tagged$/]);
 		await expect(ports(page, 'Management')).toHaveText(['lan4']);
-		expect(calls).toEqual([{ network: 'guest', ports: { lan3: 'untagged', lan4: 'tagged' } }, {}]);
+		expect(calls).toEqual([{ networks: { guest: { lan3: 'untagged', lan4: 'tagged' } } }, {}]);
+	});
+
+	test('moves ports to other networks from the one that has them', async ({ page }) => {
+		await openNetworks(page);
+		await edit(page, 'Home Network').click();
+		await expect(port(page, 'lan1').getByRole('option')).toHaveText([
+			'Home Network',
+			'Guest',
+			'IoT',
+			'Management',
+			'No network'
+		]);
+		await port(page, 'lan1').selectOption('IoT');
+		await expect(row(page, 'lan1')).toContainText('NAS moves to IoT.');
+		await port(page, 'lan2').selectOption('Guest');
+		await expect(row(page, 'lan2')).toContainText('lan2 leaves Home Network.');
+		await expect(also(page, 'lan2')).toHaveAccessibleName('Also in Home Network (tagged), lan2');
+		await also(page, 'lan2').check();
+		await expect(row(page, 'lan2')).not.toContainText('leaves');
+		const calls = sent(page, 'set_ports');
+		await apply(page);
+		await expect(dialog(page)).toBeVisible();
+		await expect(dialog(page)).toHaveCount(0);
+		await expect(ports(page, 'Home Network')).toHaveText([/^lan2\s+tagged$/, 'lan3']);
+		await expect(ports(page, 'IoT')).toHaveText(['lan1', /^lan3\s+tagged$/]);
+		await expect(ports(page, 'Guest')).toHaveText(['lan2']);
+		expect(calls).toEqual([
+			{
+				networks: {
+					iot: { lan1: 'untagged' },
+					lan: { lan1: 'off', lan2: 'tagged' },
+					guest: { lan2: 'untagged' }
+				}
+			},
+			{}
+		]);
+	});
+
+	test('shows which ports have a cable, and how fast it is', async ({ page }) => {
+		await openNetworks(page);
+		await edit(page, 'IoT').click();
+		await expect(row(page, 'lan1')).toContainText('1 Gbit/s');
+		await expect(row(page, 'lan2')).toContainText('Not connected');
+		await expect(row(page, 'lan3')).toContainText('100 Mbit/s');
+		await expect(row(page, 'lan4')).toContainText('Cable unknown');
+		await expect(row(page, 'sfp')).toContainText('Connected');
+		await expect(port(page, 'lan2')).toHaveAccessibleDescription('Not connected');
+	});
+
+	test('names every device that a change moves or cuts off', async ({ page }) => {
+		const replug = page.getByText('unplug its cable');
+		await openNetworks(page, 'switch');
+		await edit(page, 'IoT').click();
+		await expect(replug).toHaveCount(0);
+		// Nothing is on it.
+		await port(page, 'lan2').selectOption('IoT');
+		await expect(replug).toHaveCount(0);
+		// Behind a switch, several devices share one port.
+		await port(page, 'lan3').selectOption('IoT');
+		await expect(row(page, 'lan3')).toContainText(
+			'Living-room-TV, Camera, Console, Desktop, Radio, Scanner, and 192.168.1.65 move to IoT.'
+		);
+		await expect(replug).toBeVisible();
+		await port(page, 'lan3').selectOption('Home Network');
+		await expect(row(page, 'lan3')).not.toContainText('move');
+		await page.getByRole('button', { name: 'Cancel' }).click();
+
+		await edit(page, 'Home Network').click();
+		await port(page, 'lan1').selectOption('No network');
+		await expect(row(page, 'lan1')).toContainText('lan1 won’t be in any network.');
+		await expect(row(page, 'lan1')).toContainText('NAS loses its connection to Home Network.');
+		// IoT still has this one, for devices that tell networks apart.
+		await port(page, 'lan3').selectOption('No network');
+		await expect(row(page, 'lan3')).not.toContainText('won’t be in any network');
+	});
+
+	test('names the devices that tell networks apart, from both networks', async ({ page }) => {
+		await openNetworks(page, 'trunk');
+		// They get IoT with a tag now, and wouldn't any more.
+		for (const network of ['Home Network', 'IoT']) {
+			await edit(page, network).click();
+			await port(page, 'lan3').selectOption('IoT');
+			await expect(row(page, 'lan3')).toContainText('Living-room-TV moves to IoT.');
+			await expect(row(page, 'lan3')).toContainText('Access-point loses its connection to IoT.');
+			await page.getByRole('button', { name: 'Cancel' }).click();
+		}
+		// The router has seen this one on a cable, and doesn't know on which.
+		await edit(page, 'Guest').click();
+		await port(page, 'lan4').selectOption('Guest');
+		await expect(row(page, 'lan4')).toContainText('Lanvyr can’t tell which devices are on lan4.');
+		await port(page, 'lan1').selectOption('Guest');
+		await expect(row(page, 'lan1')).toContainText('NAS moves to Guest.');
+		await expect(row(page, 'lan1')).not.toContainText('can’t tell');
+	});
+
+	test('takes two networks on one VLAN as one', async ({ page }) => {
+		await openNetworks(page, 'alias');
+		await edit(page, 'Office').click();
+		await expect(port(page, 'lan1').locator('option:checked')).toHaveText(
+			'Home Network and Office'
+		);
+		await port(page, 'lan1').selectOption('IoT');
+		const calls = sent(page, 'set_ports');
+		await apply(page);
+		await expect(dialog(page)).toBeVisible();
+		await expect(dialog(page)).toHaveCount(0);
+		expect(calls).toEqual([
+			{ networks: { iot: { lan1: 'untagged' }, office: { lan1: 'off' } } },
+			{}
+		]);
+	});
+
+	test('says that it’s applying, and doesn’t cancel what the router already has', async ({
+		page
+	}) => {
+		await openNetworks(page);
+		await edit(page, 'IoT').click();
+		await port(page, 'lan2').selectOption('IoT');
+		let answer = () => {};
+		const answered = new Promise<void>((resolve) => (answer = resolve));
+		await page.route('**/ubus', async (route) => {
+			if (route.request().postData()?.includes('set_ports')) await answered;
+			await route.continue();
+		});
+		await apply(page);
+		await expect(page.getByRole('button', { name: 'Applying…' })).toBeFocused();
+		await page.keyboard.press('Escape');
+		// Playwright would wait until the button works again.
+		await page.getByRole('button', { name: 'Cancel' }).click({ force: true });
+		await expect(port(page, 'lan2')).toBeVisible();
+		answer();
+		await expect(dialog(page)).toContainText('unplug its cable and plug it in again');
+		await expect(dialog(page)).toHaveCount(0);
+	});
+
+	test('says when it can’t tell which devices a change moves', async ({ page }) => {
+		await page.route('**/ubus', (route) =>
+			route.request().postData()?.includes('"clients"') ? route.abort() : route.continue()
+		);
+		await openNetworks(page);
+		await edit(page, 'IoT').click();
+		await port(page, 'lan1').selectOption('IoT');
+		await expect(row(page, 'lan1')).toContainText('Lanvyr can’t tell which devices are on lan1.');
+		await port(page, 'lan2').selectOption('IoT');
+		await expect(row(page, 'lan2')).not.toContainText('can’t tell');
 	});
 
 	test('takes the last port of a network, and gives one back', async ({ page }) => {
 		await openNetworks(page);
 		await edit(page, 'Management').click();
-		await port(page, 'lan4').selectOption('Off');
+		await port(page, 'lan4').selectOption('No network');
 		await expect(page.getByText('lan4 won’t be in any network.')).toBeVisible();
 		await apply(page);
 		await expect(dialog(page)).toBeVisible();
 		await expect(dialog(page)).toHaveCount(0);
 		await expect(fact(page, 'Management', 'Cable ports')).toHaveText('None');
 		await edit(page, 'Management').click();
-		await port(page, 'lan1').selectOption('On, tagged');
+		await also(page, 'lan1').check();
 		await apply(page);
 		await expect(ports(page, 'Management')).toHaveText([/^lan1\s+tagged$/]);
 	});
@@ -872,15 +1030,17 @@ test.describe('changing the cable ports of a network', () => {
 		const calls = sent(page, 'set_ports');
 		await edit(page, 'Home Network').click();
 		// The internet comes in on this one.
-		await expect(port(page, 'sfp').getByRole('option')).toHaveText(['Off', 'On, tagged']);
-		await port(page, 'lan1').selectOption('Off');
+		await expect(port(page, 'sfp')).toHaveCount(0);
+		await expect(row(page, 'sfp')).toContainText('Not one of your networks');
+		await also(page, 'sfp').check();
+		await port(page, 'lan1').selectOption('No network');
 		const { violations } = await new AxeBuilder({ page }).analyze();
 		expect(violations.map(({ id }) => id)).toEqual([]);
 		expect(await sideways(page)).toBe(0);
 		await page.keyboard.press('Escape');
 		await expect(edit(page, 'Home Network')).toBeFocused();
 		await edit(page, 'Home Network').press('Enter');
-		await expect(port(page, 'lan1')).toHaveValue('untagged');
+		await expect(port(page, 'lan1').locator('option:checked')).toHaveText('Home Network');
 		await apply(page);
 		await expect(edit(page, 'Home Network')).toBeFocused();
 		expect(calls).toEqual([]);
@@ -889,7 +1049,7 @@ test.describe('changing the cable ports of a network', () => {
 	test('says that the router undid a change that cut this device off', async ({ page }) => {
 		await openNetworks(page);
 		await edit(page, 'Home Network').click();
-		await port(page, 'lan1').selectOption('Off');
+		await port(page, 'lan1').selectOption('No network');
 		await cutOffAfter(page, 'set_ports');
 		await apply(page);
 		await expect(dialog(page)).toContainText('Your router doesn’t answer');

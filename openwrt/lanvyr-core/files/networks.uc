@@ -6,6 +6,21 @@ import { access, glob, readfile } from 'fs';
 import { cursor } from 'uci';
 import { default_routes } from './connection.uc';
 
+// Where the kernel tells about network devices.
+// Source: https://github.com/torvalds/linux/blob/v6.12/Documentation/ABI/testing/sysfs-class-net
+export const NET = '/sys/class/net';
+
+export function number_in(path) {
+	let text = trim(readfile(path) ?? '');
+	return length(text) ? int(text, 0) : null;
+};
+
+// In Mbit/s. Null without a cable, and for a device that has no speed.
+export function speed_of(device) {
+	let speed = number_in(`${NET}/${device}/speed`);
+	return speed > 0 ? speed : null;
+};
+
 // The networks that devices in the home use. Neither an internet connection nor a tunnel, which has no `device`, is one.
 // On an access point, the uplink is also the home network.
 export function home_networks(interfaces, uplink) {
@@ -189,10 +204,14 @@ function ports_of(uci, device) {
 	return { vlans, ports };
 }
 
-// The bridge whose ports a network can get, with the VLANs on it. Null for a network without a VLAN of its own, and for a
-// bridge that doesn't have a list of ports for each VLAN.
+// The bridge whose ports a network can get, with the VLANs on it. The network is on a VLAN of it, or on a bridge of its own
+// that has such a VLAN as its only port, to join it with a Wi-Fi. Null for any other network, and for a bridge that doesn't
+// have a list of ports for each VLAN.
+// Source: https://github.com/openwrt/netifd/blob/cbb83a185740/bridge.c, bridge_add_member, and device.c, __device_get, for a
+// VLAN as the port of a bridge
 function switch_of(uci, iface, home) {
-	let vlan = iface.device ? vlan_of(uci, iface.device) : null, bridge = vlan ? bridge_of(uci, vlan.under) : null;
+	let parts = iface.device ? parts_of(uci, iface.device) : [];
+	let vlan = length(parts) == 1 ? vlan_of(uci, parts[0]) : null, bridge = vlan ? bridge_of(uci, vlan.under) : null;
 	if (!bridge)
 		return null;
 
@@ -241,43 +260,54 @@ function runs_vlans(found, running) {
 	}));
 }
 
-// What to write to turn ports of a network `off`, or on as `untagged` or `tagged`, by section. Null when it can't be used.
-export function port_values(iface, home, wanted) {
-	let uci = cursor();
+// What to write to turn ports `off`, or on as `untagged` or `tagged`, for each network in `wanted`. The answer goes by
+// section. Null when it can't be used, such as when two networks want something else for a port of the same VLAN.
+export function port_values(home, wanted) {
+	let uci = cursor(), bridges = {}, untagged = {}, changed = {}, result = {};
 	uci.load('/etc/config/network');
-	let found = switch_of(uci, iface, home), changed = {};
-	if (!found)
-		return null;
 
-	for (let name, state in wanted) {
-		let port = filter(found.ports, (port) => port.name == name)[0];
-		if (!port || !(state in [ 'off', 'untagged', 'tagged' ]) || (state == 'untagged' && !port.can_untag))
+	for (let network, states in wanted) {
+		let iface = filter(home, (iface) => iface.interface == network)[0];
+		let found = iface ? switch_of(uci, iface, home) : null;
+		if (!found || type(states) != 'object')
 			return null;
-		for (let vlan in found.vlans) {
-			let entry = vlan.entries[name], now = entry ? vlan_port(entry) : null, next = entry;
-			if (vlan == found.own) {
-				if (state != (now ? (now.tagged ? 'tagged' : 'untagged') : 'off'))
-					next = { off: null, untagged: `${name}:u*`, tagged: `${name}:t` }[state];
-			}
-			else if (now && state == 'untagged') {
-				next = now.tagged ? (now.primary ? `${name}:t` : entry) : null;
-			}
-			if (next != entry) {
-				vlan.entries[name] = next;
-				changed[vlan.section] = vlan;
+		// Networks on one bridge change the same VLANs.
+		let bridge = bridges[found.bridge.name] ??= found;
+		let own = filter(bridge.vlans, (vlan) => vlan.id == found.own.id)[0];
+		own.wanted ??= {};
+
+		for (let name, state in states) {
+			let port = filter(bridge.ports, (port) => port.name == name)[0];
+			if (!port || !(state in [ 'off', 'untagged', 'tagged' ]) || (state == 'untagged' && !port.can_untag))
+				return null;
+			if ((own.wanted[name] ??= state) != state || (state == 'untagged' && (untagged[name] ??= own) != own))
+				return null;
+			for (let vlan in bridge.vlans) {
+				let entry = vlan.entries[name], now = entry ? vlan_port(entry) : null, next = entry;
+				if (vlan == own) {
+					if (state != (now ? (now.tagged ? 'tagged' : 'untagged') : 'off'))
+						next = { off: null, untagged: `${name}:u*`, tagged: `${name}:t` }[state];
+				}
+				else if (now && state == 'untagged') {
+					next = now.tagged ? (now.primary ? `${name}:t` : entry) : null;
+				}
+				if (next != entry) {
+					vlan.entries[name] = next;
+					changed[vlan.section] = true;
+				}
 			}
 		}
 	}
-	if (!length(changed))
-		return null;
 
-	let names = map(found.ports, (port) => port.name), result = {};
-	for (let section, vlan in changed)
-		result[section] = { ports: filter(map(names, (name) => vlan.entries[name]), length) };
-	// Without this, a port that no VLAN mentions any more would leave the bridge, and nobody could turn it on again.
-	if (length(names) > length(found.members))
-		result[found.bridge['.name']] = { ports: names };
-	return result;
+	for (let bridge in values(bridges)) {
+		let names = map(bridge.ports, (port) => port.name), vlans = filter(bridge.vlans, (vlan) => changed[vlan.section]);
+		for (let vlan in vlans)
+			result[vlan.section] = { ports: filter(map(names, (name) => vlan.entries[name]), length) };
+		// Without this, a port that no VLAN mentions any more would leave the bridge, and nobody could turn it on again.
+		if (length(vlans) && length(names) > length(bridge.members))
+			result[bridge.bridge['.name']] = { ports: names };
+	}
+	return length(result) ? result : null;
 };
 
 function number_of(address) {
@@ -495,6 +525,12 @@ function reach_of(firewall, interfaces, iface, home, uplink) {
 	return found;
 }
 
+// Whether a cable connects a port to a device that is on. Null for a port that the router doesn't have or has switched off.
+function is_connected(port) {
+	let carrier = number_in(`${NET}/${port}/carrier`);
+	return carrier == null ? null : carrier == 1;
+}
+
 export function describe_networks(interfaces, uplink, radios, vlans_of) {
 	// Loaded by its path, a file comes without the changes that nobody applied yet.
 	// Source: https://github.com/openwrt/uci/blob/66127cd7/file.c, uci_file_load
@@ -507,7 +543,10 @@ export function describe_networks(interfaces, uplink, radios, vlans_of) {
 		if (!found)
 			return null;
 		let name = found.bridge.name;
-		return { ports: found.ports, applied: runs_vlans(found, bridges[name] ??= vlans_of(name)) };
+		return {
+			ports: map(found.ports, (port) => ({ ...port, connected: is_connected(port.name), speed: speed_of(port.name) })),
+			applied: runs_vlans(found, bridges[name] ??= vlans_of(name))
+		};
 	};
 
 	return map(home, (iface) => ({

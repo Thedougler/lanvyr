@@ -147,16 +147,15 @@ export const setDhcp = (session: string, change: DhcpChange) =>
 
 export type PortState = 'off' | 'untagged' | 'tagged';
 
-export interface PortChange {
-	/** The network, by its name. */
-	network: string;
-	/** The ports that change. One that becomes untagged leaves the network where it was untagged before. */
-	ports: Record<string, PortState>;
-}
+/**
+ * The ports that change in each network, by its name. One that becomes untagged leaves the network where it was untagged
+ * before.
+ */
+export type PortChange = Record<string, Record<string, PortState>>;
 
-/** Changes which cable ports a network has. The router undoes it like a change of a Wi-Fi. */
-export const setPorts = (session: string, change: PortChange) =>
-	call(schemas.settingChange, session, 'lanvyr', 'set_ports', { ...change });
+/** Changes which cable ports networks have. The router undoes it like a change of a Wi-Fi. */
+export const setPorts = (session: string, networks: PortChange) =>
+	call(schemas.settingChange, session, 'lanvyr', 'set_ports', { networks });
 
 /** Whether the router is still configured with a change, by what the method that made it returned. */
 export const hasChange = async (session: string, change: ChangeId): Promise<boolean> =>

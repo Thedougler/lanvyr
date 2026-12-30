@@ -46,7 +46,7 @@ return {
 	lanvyr: {
 		version: {
 			call: function() {
-				return { api: 3, package: '@VERSION@' };
+				return { api: 4, package: '@VERSION@' };
 			}
 		},
 
@@ -100,13 +100,12 @@ return {
 			}
 		},
 
-		// Changes which cable ports a network has: `off`, `untagged` or `tagged` for each one in `ports`. The others stay.
-		// The browser has to confirm it.
+		// Changes which cable ports networks have: `off`, `untagged` or `tagged` for each port, by the name of the network. The
+		// others stay. The browser has to confirm it.
 		set_ports: {
-			args: { network: '', ports: {} },
+			args: { networks: {} },
 			call: function(request) {
-				let home = home_now(), iface = filter(home, (iface) => iface.interface == request.args.network)[0];
-				let values = iface ? port_values(iface, home, request.args.ports) : null;
+				let values = port_values(home_now(), request.args.networks);
 				if (!values)
 					exit(STATUS_INVALID_ARGUMENT);
 				return apply_change(ubus, request, { network: values });

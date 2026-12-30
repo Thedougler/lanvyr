@@ -4,19 +4,7 @@
 
 import { access, lsdir, popen, readfile } from 'fs';
 import { cursor } from 'uci';
-import { holds } from './networks.uc';
-
-const NET = '/sys/class/net';
-
-function number(path) {
-	let text = trim(readfile(path) ?? '');
-	return length(text) ? int(text, 0) : null;
-}
-
-function speed_of(device) {
-	let speed = number(`${NET}/${device}/speed`);
-	return speed > 0 ? speed : null;
-}
+import { holds, NET, number_in, speed_of } from './networks.uc';
 
 // Source: https://github.com/openwrt/openwrt/blob/v25.12.7/package/network/services/hostapd/src/src/ap/ubus.c,
 // hostapd_bss_get_clients
@@ -48,7 +36,8 @@ function bridge_of(device) {
 	return null;
 }
 
-// The clients on the cables of a bridge. Its Wi-Fi ports can hold clients that have left, which hostapd knows better.
+// The clients on the cables of a bridge, by the port where the last packet from each one came in. Its Wi-Fi ports can hold
+// clients that have left, which hostapd knows better.
 // The kernel's __fdb_entry: 6 bytes of address, the port's number, whether the address is the router's own, 4 bytes
 // with the time since the last packet from it, and 4 more.
 // Sources: https://github.com/torvalds/linux/blob/v6.12/include/uapi/linux/if_bridge.h and net/bridge/br_fdb.c,
@@ -57,7 +46,7 @@ function bridge_clients(bridge) {
 	let found = {}, ports = {};
 	for (let port in lsdir(`${NET}/${bridge}/brif`) ?? [])
 		if (!is_wifi(port))
-			ports[number(`${NET}/${port}/brport/port_no`)] = port;
+			ports[number_in(`${NET}/${port}/brport/port_no`)] = port;
 
 	let table = readfile(`${NET}/${bridge}/brforward`) ?? '';
 	for (let i = 0; i + 16 <= length(table); i += 16) {
@@ -68,9 +57,19 @@ function bridge_clients(bridge) {
 		// In hundredths of a second, with the lowest byte first on every processor that Lanvyr supports. A device has an entry
 		// for each VLAN.
 		let age = (ord(table, i + 8) | ord(table, i + 9) << 8 | ord(table, i + 10) << 16 | ord(table, i + 11) << 24) / 100.0;
-		found[mac] = { speed: speed_of(port), age: min(age, found[mac]?.age ?? age) };
+		if (!found[mac] || age < found[mac].age)
+			found[mac] = { port, age };
 	}
 	return found;
+}
+
+// Finds the cable port of a client on a bridge. When it came in over a VLAN of another bridge, that bridge knows the port.
+// It's null when that one has forgotten the client. `tables` keeps what each bridge answered.
+function wired_connection(tables, mac, port) {
+	let below = bridge_of(port);
+	if (below)
+		port = (tables[below] ??= bridge_clients(below))[mac]?.port;
+	return { type: 'wired', speed: port ? speed_of(port) : null, port };
 }
 
 function neighbors() {
@@ -135,15 +134,15 @@ function network_of(networks, address) {
 // `lan` holds the networks on each device, and `wifi_networks` the name of the one on each Wi-Fi interface. `idle` are
 // the addresses to ping, as the kernel can't say whether they are still there.
 export function find_clients(ubus, lan, wifi_networks) {
-	let connections = {}, networks = {}, addresses = {}, idle = [], bridged = {};
+	let connections = {}, networks = {}, addresses = {}, idle = [], bridged = {}, tables = {};
 
 	for (let device, shared in lan) {
 		let bridge = bridge_of(device);
-		bridged[device] = bridge ? bridge_clients(bridge) : null;
+		bridged[device] = bridge ? (tables[bridge] ??= bridge_clients(bridge)) : null;
 		// The table of a bridge with VLANs doesn't say which VLAN a client is in, so only its neighbors count.
 		if (bridge == device)
 			for (let mac, entry in bridged[device]) {
-				connections[mac] = { type: 'wired', speed: entry.speed };
+				connections[mac] = wired_connection(tables, mac, entry.port);
 				networks[mac] = shared;
 			}
 	}
@@ -155,9 +154,9 @@ export function find_clients(ubus, lan, wifi_networks) {
 		// The kernel remembers a client for a while after it left the Wi-Fi. Only a cable's port makes it a wired one.
 		let wired = bridged[neighbor.device]
 			? bridged[neighbor.device][neighbor.mac]
-			: is_wifi(neighbor.device) ? null : { speed: speed_of(neighbor.device) };
+			: is_wifi(neighbor.device) ? null : { port: neighbor.device };
 		if (wired)
-			connections[neighbor.mac] = { type: 'wired', speed: wired.speed };
+			connections[neighbor.mac] = wired_connection(tables, neighbor.mac, wired.port);
 		networks[neighbor.mac] = lan[neighbor.device];
 		if (neighbor.state == 'STALE')
 			push(idle, neighbor);

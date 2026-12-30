@@ -60,7 +60,7 @@
 					lost = false;
 					if (kept === undefined) continue;
 					await queryClient.invalidateQueries({ queryKey: ['networks'] });
-					if (kept) waiting.end();
+					if (kept) dialog?.close();
 					else undone = true;
 					return;
 				} catch (error) {
@@ -72,11 +72,13 @@
 		return () => (stopped = true);
 	});
 
+	let dialog = $state<HTMLDialogElement>();
 	const show = (dialog: HTMLDialogElement) => dialog.showModal();
 </script>
 
 <!-- Context7: /mdn/content, "dialog closedby none" -->
 <dialog
+	bind:this={dialog}
 	{@attach show}
 	closedby={undone ? 'closerequest' : 'none'}
 	oncancel={(event) => undone || event.preventDefault()}

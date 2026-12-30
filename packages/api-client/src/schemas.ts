@@ -68,7 +68,13 @@ export const clients = z.object({
 					/** In dBm. */
 					signal: optional(z.number())
 				}),
-				z.object({ type: z.literal('wired'), speed: optional(z.number()) })
+				z.object({
+					type: z.literal('wired'),
+					/** In Mbit/s. */
+					speed: optional(z.number()),
+					/** The cable port it's on, also behind a switch. */
+					port: optional(z.string())
+				})
 			])
 		})
 	),
@@ -163,7 +169,11 @@ export const networks = z.object({
 						z.object({
 							name: z.string(),
 							/** False while the port is untagged in the VLAN of something else, such as the internet connection. */
-							can_untag: z.boolean()
+							can_untag: z.boolean(),
+							/** Whether a cable connects it to a device that is on. Null when the router can't tell. */
+							connected: optional(z.boolean()),
+							/** In Mbit/s. */
+							speed: optional(z.number())
 						})
 					),
 					/** Whether the bridge runs what the configuration says. */

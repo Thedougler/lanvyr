@@ -5,7 +5,6 @@ import type {
 	Network,
 	PartName,
 	PartState,
-	PortState,
 	Problem
 } from '@lanvyr/api-client';
 import type { Kind } from './search.ts';
@@ -468,19 +467,25 @@ export const text = {
 	},
 	changePorts: {
 		open: (network: string) => `Change the cable ports of ${network}`,
-		/** `untagged` is the plain one, so a port without a word behind it is untagged. */
-		states: { off: 'Off', untagged: 'On', tagged: 'On, tagged' } satisfies Record<
-			PortState,
-			string
-		>,
+		none: 'No network',
+		/** A port that something else uses, such as the internet connection. */
+		outside: 'Not one of your networks',
+		also: (network: string) => `Also in ${network} (tagged)`,
+		cableUnknown: 'Cable unknown',
 		leaves: (port: string, network: string) => `${port} leaves ${network}.`,
 		unused: (port: string) => `${port} won’t be in any network.`,
+		moves: (devices: string[], network: string) =>
+			`${list.format(devices)} ${devices.length === 1 ? 'moves' : 'move'} to ${network}.`,
+		loses: (devices: string[], network: string) =>
+			`${list.format(devices)} ${devices.length === 1 ? 'loses its' : 'lose their'} connection to ${network}.`,
+		unsure: (port: string) => `Lanvyr can’t tell which devices are on ${port}.`,
 		effect:
 			'A device on a changed port gets its new address when you unplug its cable and plug it in again.',
 		failed: 'The router didn’t change the ports. Try again.'
 	},
 	change: {
 		apply: 'Apply',
+		applying: 'Applying…',
 		cancel: 'Cancel',
 		other: 'Another change is still waiting. Try again in 2 minutes.',
 		/** While the change waits for the browser to confirm it. */
@@ -501,7 +506,8 @@ export const text = {
 		},
 		ports: {
 			changing: (network: string) => `Changing ${network}`,
-			wait: undoneWhenCutOff,
+			wait: (seconds: number) =>
+				`If this device is on a changed port, unplug its cable and plug it in again. ${undoneWhenCutOff(seconds)}`,
 			over: 'The router should have the old cable ports again by now.',
 			undone: 'Your old cable ports are back'
 		},

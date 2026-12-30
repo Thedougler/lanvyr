@@ -33,7 +33,7 @@ export const devicesOf = ({ clients, left }: Clients): Device[] => [
 	...left.map((device) => ({
 		...device,
 		left: true,
-		connection: { type: 'wired' as const, speed: null }
+		connection: { type: 'wired' as const, speed: null, port: null }
 	}))
 ];
 

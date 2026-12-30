@@ -76,7 +76,11 @@ const down = (problem: Problem, age = 12 * MINUTE) => event('down', age, 0, prob
 const blocked = event('blocked', 12 * MINUTE, 0);
 
 const wifi = (band: string, signal: number) => ({ type: 'wifi', band, signal });
-const wired = (speed: number | null) => ({ type: 'wired', speed });
+const wired = (speed: number | null, port: string | null = null) => ({
+	type: 'wired',
+	speed,
+	port
+});
 const clients = [
 	{
 		mac: '3c:2a:f4:10:9b:e2',
@@ -132,7 +136,7 @@ const clients = [
 		name: 'Living-room-TV',
 		address: '192.168.1.52',
 		since: null,
-		connection: wired(1000)
+		connection: wired(100, 'lan3')
 	},
 	{
 		mac: '3c:2a:f4:10:9b:e9',
@@ -140,7 +144,7 @@ const clients = [
 		name: 'NAS',
 		address: '192.168.1.10',
 		since: 10 * DAY,
-		connection: wired(1000)
+		connection: wired(1000, 'lan1')
 	}
 ];
 
@@ -164,11 +168,14 @@ const accessPoint = (
 	applied: true
 });
 
-/** The ports of a bridge with VLANs. The internet comes in on `sfp`. */
+/** The ports of a bridge with VLANs. The internet comes in on `sfp`, and the router can't tell about `lan4`. */
 const membership: Network['membership'] = {
 	ports: [
-		...['lan1', 'lan2', 'lan3', 'lan4'].map((name) => ({ name, can_untag: true })),
-		{ name: 'sfp', can_untag: false }
+		{ name: 'lan1', can_untag: true, connected: true, speed: 1000 },
+		{ name: 'lan2', can_untag: true, connected: false, speed: null },
+		{ name: 'lan3', can_untag: true, connected: true, speed: 100 },
+		{ name: 'lan4', can_untag: true, connected: null, speed: null },
+		{ name: 'sfp', can_untag: false, connected: true, speed: null }
 	],
 	applied: true
 };
@@ -417,6 +424,44 @@ export const scenarios: Record<string, Scenario> = {
 	},
 	'no-clients': { clients: [] },
 	// The size that the search has to keep up with: 300 devices, and as many more as there will be DNS names.
+	// A switch on lan3, with more devices than a sentence can name.
+	switch: {
+		clients: [
+			...clients,
+			...['Camera', 'Console', 'Desktop', 'Radio', 'Scanner', null].map((name, index) => ({
+				mac: `3c:2a:f4:10:9c:0${index}`,
+				network: 'lan',
+				name,
+				address: `192.168.1.${60 + index}`,
+				since: HOUR,
+				connection: wired(1000, 'lan3')
+			}))
+		]
+	},
+	// An access point on lan3 that is in IoT with a tag, and a device in Management whose port the router doesn't know.
+	trunk: {
+		clients: [
+			...clients,
+			{
+				mac: '3c:2a:f4:10:9d:00',
+				network: 'iot',
+				name: 'Access-point',
+				address: '192.168.30.2',
+				since: HOUR,
+				connection: wired(1000, 'lan3')
+			},
+			{
+				mac: '3c:2a:f4:10:9d:01',
+				network: 'management',
+				name: 'Console',
+				address: null,
+				since: HOUR,
+				connection: wired(null)
+			}
+		]
+	},
+	// A second network on the VLAN of the home network.
+	alias: { networks: [...networks, { ...networks[0]!, name: 'office', wifi: [] }] },
 	many: {
 		clients: Array.from({ length: 500 }, (_, index) => ({
 			mac: `02:00:00:00:${[index >> 8, index & 255].map((byte) => byte.toString(16).padStart(2, '0')).join(':')}`,
@@ -540,15 +585,15 @@ const changeDhcp =
 			: network;
 
 const changePorts =
-	({ network: name, ports: states }: PortChange) =>
+	({ networks }: { networks: PortChange }) =>
 	(network: Network, applied: boolean): Network => {
 		if (!network.membership) return network;
-		const own = network.name === name;
 		const ports = network.membership.ports.flatMap(({ name }) => {
 			const port = network.ports.find((port) => port.name === name);
-			const state = states[name];
-			if (own && state) return state === 'off' ? [] : [{ name, tagged: state === 'tagged' }];
-			return port && (port.tagged || state !== 'untagged') ? [port] : [];
+			const state = networks[network.name]?.[name];
+			if (state) return state === 'off' ? [] : [{ name, tagged: state === 'tagged' }];
+			const left = Object.values(networks).some((states) => states[name] === 'untagged');
+			return port && (port.tagged || !left) ? [port] : [];
 		});
 		return { ...network, ports, membership: { ...network.membership, applied } };
 	};
