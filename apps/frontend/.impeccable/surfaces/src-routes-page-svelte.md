@@ -2,7 +2,7 @@
 version: 1
 slug: 'src-routes-page-svelte'
 primary_target: 'src/routes/+page.svelte'
-related_targets: ['src/routes/devices/+layout.svelte', 'src/lib/components/SignIn.svelte']
+related_targets: ['src/routes/devices/[[mac]]/+page.svelte', 'src/lib/components/SignIn.svelte']
 ---
 
 # Sign-in, dashboard, and devices

@@ -43,7 +43,7 @@
 
 <svelte:head><title>{text.firstPassword.title} · {text.product}</title></svelte:head>
 
-<h1 class="text-[28px] leading-tight font-semibold tracking-tight">{text.firstPassword.title}</h1>
+<h1 class="answer">{text.firstPassword.title}</h1>
 <form onsubmit={submit} class="flex flex-col gap-3">
 	<input type="text" name="username" value="root" autocomplete="username" hidden readonly />
 	<PasswordField

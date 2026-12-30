@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Page } from '@playwright/test';
 import { password, scenarios } from '../../apps/frontend/dev/product-api.ts';
+import { deviceRow, devices, menuButton, onPhone, sideways, visit } from './pages.ts';
 
 // A page that throws, or loads what its own security policy blocks, fails its test, also when the test looks at something
 // else.
@@ -92,6 +93,7 @@ test.describe('signing in', () => {
 
 		await page.reload();
 		await expect(heading(page)).toHaveText('Your provider isn’t answering');
+		if (onPhone()) await menuButton(page).click();
 		await page.getByRole('button', { name: 'Sign out' }).click();
 		await expect(field).toBeVisible();
 		await page.reload();
@@ -318,8 +320,166 @@ test.describe('the dashboard', () => {
 	}
 });
 
+test.describe('the navigation', () => {
+	const links = (page: Page) =>
+		page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^(?!Open LuCI)/ });
+
+	test('is a side bar, with LuCI and signing out on one line at the bottom', async ({ page }) => {
+		test.skip(onPhone(), 'A phone has a button for it.');
+		await signedIn(page, 'default');
+		await expect(page.getByRole('banner').getByText('Lanvyr', { exact: true })).toBeVisible();
+		await expect(links(page)).toHaveText(['Dashboard', 'Devices', 'Networks']);
+		await expect(menuButton(page)).toBeHidden();
+		const luci = (await page.getByRole('link', { name: 'Open LuCI' }).boundingBox())!;
+		const out = (await page.getByRole('button', { name: 'Sign out' }).boundingBox())!;
+		expect(luci.y).toBe(out.y);
+		expect(luci.y).toBeGreaterThan(800);
+	});
+
+	test('opens on a phone from a button with the name of the page', async ({ page }) => {
+		test.skip(!onPhone(), 'A desktop has the side bar.');
+		await signedIn(page, 'default', '/devices/3c%3A2a%3Af4%3A10%3A9b%3Ae4');
+		await expect(page.getByRole('banner').getByText('Lanvyr', { exact: true })).toBeVisible();
+		await expect(menuButton(page)).toHaveText('Devices');
+		await expect(links(page)).toHaveCount(0);
+
+		await menuButton(page).press('Enter');
+		await expect(links(page)).toHaveText(['Dashboard', 'Devices', 'Networks']);
+		await expect(page.getByRole('link', { name: 'Open LuCI' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+		const { violations } = await new AxeBuilder({ page }).analyze();
+		expect(violations.map(({ id }) => id)).toEqual([]);
+
+		// The keyboard stays in what is visible, and Escape closes the navigation alone.
+		await page.keyboard.press('Tab');
+		await expect(links(page).first()).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(links(page)).toHaveCount(0);
+		await expect(menuButton(page)).toBeFocused();
+		await expect(page.getByRole('heading', { name: 'Work-laptop' })).toBeVisible();
+
+		await visit(page, 'Networks');
+		await expect(heading(page)).toHaveText('4 Networks');
+		await expect(links(page)).toHaveCount(0);
+		await expect(menuButton(page)).toHaveText('Networks');
+		// Also when it is the page that is already open.
+		await visit(page, 'Networks');
+		await expect(links(page)).toHaveCount(0);
+	});
+
+	test('leaves the page usable when a phone turns while it is open', async ({ page }) => {
+		test.skip(!onPhone(), 'A desktop has the side bar.');
+		await signedIn(page, 'default', '/devices');
+		await menuButton(page).click();
+		await page.setViewportSize({ width: 1024, height: 768 });
+		await page.getByRole('link', { name: 'NAS', exact: true }).click();
+		await expect(page.getByRole('heading', { name: 'NAS', exact: true })).toBeFocused();
+	});
+});
+
 test.describe('the devices', () => {
-	const devices = (page: Page) => page.getByRole('table').getByRole('link');
+	const detail = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
+
+	test('have the first one open beside the list, without a sign of it', async ({ page }) => {
+		test.skip(onPhone(), 'A phone shows the list first.');
+		await page.emulateMedia({ reducedMotion: 'no-preference' });
+		await signedIn(page, 'default');
+		await expect(heading(page)).toHaveText('Everything works');
+		const entries = await page.evaluate(() => history.length);
+		// Everything that moves from here on.
+		await page.evaluate(() => {
+			const moved: unknown[] = [];
+			Object.assign(window, { moved });
+			// eslint-disable-next-line @typescript-eslint/unbound-method -- called on its element below
+			const animate = Element.prototype.animate;
+			Element.prototype.animate = function (...args) {
+				if (this.closest('main')) moved.push(args[0]);
+				return animate.apply(this, args);
+			};
+		});
+		const moved = () => page.evaluate(() => (window as unknown as { moved: [] }).moved.length);
+		await visit(page, 'Devices');
+		await expect(detail(page, 'Printer')).toContainText('192.168.30.87');
+		await expect(devices(page).first()).toHaveAttribute('aria-current', 'true');
+		await expect(page.locator('main :focus')).toHaveCount(0);
+		await expect(page).toHaveURL(/#\/devices$/);
+		expect(await page.evaluate(() => history.length)).toBe(entries + 1);
+		const quiet = await moved();
+
+		// The one that somebody opens comes in, and says so.
+		await deviceRow(page, 'NAS').getByRole('link').click();
+		await expect(page.getByRole('heading', { name: 'NAS', exact: true })).toBeFocused();
+		expect(await moved()).toBeGreaterThan(quiet);
+		expect(quiet).toBe(0);
+	});
+
+	test('come first on a phone, and open as a page of their own', async ({ page }) => {
+		test.skip(!onPhone(), 'A desktop shows both.');
+		await signedIn(page, 'default', '/devices');
+		await expect(devices(page)).toHaveCount(8);
+		await expect(page.getByRole('heading')).toHaveText(['8 Devices']);
+		await devices(page).first().click();
+		await expect(page.getByRole('heading')).toHaveText(['Printer']);
+		await expect(devices(page)).toHaveCount(0);
+		await page.getByRole('link', { name: 'All devices' }).click();
+		await expect(devices(page).first()).toBeFocused();
+	});
+
+	test('have their address below their name, or what is wrong in its place', async ({ page }) => {
+		await signedIn(page, 'wakes', '/devices');
+		await expect(deviceRow(page, 'NAS')).toHaveText(/NAS\s+192\.168\.1\.10\s*$/);
+		await expect(deviceRow(page, 'Printer')).toHaveText(/Printer\s+Very weak signal\s*$/);
+		await expect(deviceRow(page, 'Server')).toHaveText(/Server\s+Not connected\s+Wake\s*$/);
+	});
+
+	test('stay open when the search hides them, but only if somebody opened them', async ({
+		page
+	}) => {
+		test.skip(onPhone(), 'A phone shows one of the two.');
+		await signedIn(page, 'default', '/devices');
+		await expect(detail(page, 'Printer')).toBeVisible();
+		await page.getByLabel('Find a device').fill('laptop');
+		await expect(detail(page, 'Old-laptop')).toBeVisible();
+		await expect(page.getByLabel('Find a device')).toBeFocused();
+		await devices(page).filter({ hasText: 'Work-laptop' }).click();
+		await page.getByLabel('Find a device').fill('9b:e9');
+		await expect(devices(page)).toHaveText(['NAS']);
+		await expect(detail(page, 'Work-laptop')).toBeVisible();
+		// Its row isn't there to go back to.
+		await page.getByRole('heading', { name: 'Work-laptop' }).focus();
+		await page.keyboard.press('Escape');
+		await expect(page.getByLabel('Find a device')).toBeFocused();
+	});
+
+	test('keep the one that is open by default when the order changes', async ({ page }) => {
+		test.skip(onPhone(), 'A phone shows the list first.');
+		type Answer = { result: [number, { clients: { name: string; connection: object }[] }] };
+		let weaker = false;
+		await page.route('**/ubus', async (route) => {
+			if (!route.request().postData()?.includes('"clients"')) return route.continue();
+			const response = await route.fetch();
+			const json = (await response.json()) as Answer;
+			if (weaker)
+				for (const client of json.result[1].clients)
+					if (client.name === 'Tablet')
+						client.connection = { type: 'wifi', band: '5', signal: -89 };
+			await route.fulfill({ response, json });
+		});
+		await signedIn(page, 'default', '/devices');
+		await expect(detail(page, 'Printer')).toBeVisible();
+		weaker = true;
+		// The page asks every 5 seconds, which is as long as an assertion waits by itself.
+		await expect(devices(page).first()).toHaveText('Tablet', { timeout: 8000 });
+		await expect(detail(page, 'Printer')).toBeVisible();
+		await page.unrouteAll({ behavior: 'ignoreErrors' });
+	});
+
+	test('open none by default before the first check', async ({ page }) => {
+		await signedIn(page, 'checking', '/devices');
+		await expect(page.getByRole('heading')).toHaveText(['Looking for devices']);
+		await signedIn(page, 'unreachable', '/devices');
+		await expect(page.getByRole('heading')).toHaveText(['Your router doesn’t answer']);
+	});
 
 	test('list the weakest first, and can be searched and filtered', async ({ page }) => {
 		await signedIn(page, 'default', '/devices');
@@ -351,6 +511,14 @@ test.describe('the devices', () => {
 		await expect(search).toBeFocused();
 	});
 
+	test('are found with the keyboard while the navigation covers them', async ({ page }) => {
+		test.skip(!onPhone(), 'A desktop has the side bar.');
+		await signedIn(page, 'default', '/devices');
+		await menuButton(page).click();
+		await page.keyboard.press('Control+k');
+		await expect(page.getByLabel('Find a device')).toBeFocused();
+	});
+
 	test('open with the keyboard, and close back to where it was', async ({ page }) => {
 		await signedIn(page, 'default', '/devices');
 		await page.getByRole('link', { name: 'Kitchen-speaker' }).press('Enter');
@@ -362,16 +530,32 @@ test.describe('the devices', () => {
 		await expect(page.getByRole('link', { name: 'Kitchen-speaker' })).toBeFocused();
 	});
 
+	test('return to the row that was open, also when the router was away meanwhile', async ({
+		page
+	}) => {
+		await signedIn(page, 'default', '/devices/3c%3A2a%3Af4%3A10%3A9b%3Ae9');
+		await expect(page.getByRole('heading', { name: 'NAS' })).toBeFocused();
+		// The page asks every 5 seconds, which is as long as an assertion waits by itself.
+		await page.route('**/ubus', (route) => route.abort());
+		await expect(heading(page)).toHaveText('Your router doesn’t answer', { timeout: 8000 });
+		await page.unrouteAll({ behavior: 'ignoreErrors' });
+		await expect(page.getByRole('heading', { name: 'NAS' })).toBeVisible({ timeout: 8000 });
+		await visit(page, 'Devices');
+		await expect(page.getByRole('link', { name: 'NAS', exact: true })).toBeFocused();
+	});
+
 	test('say when a device is gone', async ({ page }) => {
 		await signedIn(page, 'default', '/devices/00%3A00%3A00%3A00%3A00%3A00');
 		await expect(page.getByRole('heading', { name: 'This device isn’t connected' })).toBeVisible();
+		// Without any device, there is nothing to search in.
+		await signedIn(page, 'no-clients', '/devices/00%3A00%3A00%3A00%3A00%3A00');
+		await expect(page.getByRole('heading', { name: 'This device isn’t connected' })).toBeVisible();
+		await expect(page.getByLabel('Find a device')).toHaveCount(0);
 	});
 
 	test('say what is unknown', async ({ page }) => {
 		await signedIn(page, 'long', '/devices');
-		await expect(
-			page.getByRole('row').filter({ hasText: 'Wi-Fi 6 GHz' }).getByText('Unknown').first()
-		).toBeVisible();
+		await expect(deviceRow(page, 'Unnamed device').first()).toContainText('Unknown address');
 		await signedIn(page, 'busy', '/devices/3c%3A2a%3Af4%3A10%3A9b%3Ae4');
 		await expect(page.getByRole('heading', { name: 'Work-laptop' })).toBeFocused();
 		await expect(page.getByRole('list', { name: 'How it reaches the internet' })).toContainText(
@@ -398,26 +582,75 @@ test.describe('the devices', () => {
 });
 
 test.describe('the networks', () => {
+	/** The name of a row, for the eye. On a desktop, a screen reader gets it in each network instead. */
+	const rowName = (page: Page, name: string) =>
+		page
+			.locator(onPhone() ? 'dt' : 'main [aria-hidden="true"] > div')
+			.filter({ hasText: new RegExp(`^${name}$`) });
+
 	test('show what each one can reach', async ({ page }) => {
 		await signedIn(page, 'default');
-		await page.getByRole('link', { name: 'Networks' }).click();
+		await visit(page, 'Networks');
 		await expect(heading(page)).toHaveText('4 Networks');
 		await expect(fact(page, 'Guest', 'Can reach')).toHaveText('Internet');
 		await expect(fact(page, 'IoT', 'Can reach').getByRole('listitem')).toHaveText([
 			/^Internet,\s+some traffic$/,
 			/^Home Network,\s+some traffic$/
 		]);
-		await expect(fact(page, 'Management', 'Can reach')).toHaveText('Reaches nothing else');
+		await expect(fact(page, 'Management', 'Can reach')).toHaveText('Nothing else');
 		await expect(network(page, 'Management')).toContainText('Not active');
 	});
 
-	test('name a row when its icon has the focus', async ({ page }) => {
+	test('have the names of the rows once, in words, in two groups', async ({ page }) => {
 		await openNetworks(page);
-		const icon = page.getByRole('button', { name: 'Router address' }).first();
-		const name = icon.getByText('Router address');
-		await expect(name).toHaveCSS('opacity', '0');
-		await icon.focus();
-		await expect(name).toHaveCSS('opacity', '1');
+		await expect(heading(page)).toHaveText('4 Networks');
+		// Below one another on a phone, each network has its own.
+		await expect(rowName(page, 'Cable ports')).toHaveCount(onPhone() ? 4 : 1);
+		const top = async (name: string) => (await rowName(page, name).first().boundingBox())!.y;
+		expect(await top('Can reach')).toBeLessThan(await top('Wi-Fi'));
+		expect(await top('Wi-Fi')).toBeLessThan(await top('Cable ports'));
+	});
+
+	test('scroll beside the names of the rows when they do not fit', async ({ page }) => {
+		test.skip(onPhone(), 'On a phone, the networks are below one another.');
+		await page.setViewportSize({ width: 1024, height: 768 });
+		await openNetworks(page, 'long');
+		const region = page.getByRole('region', { name: 'Networks', exact: true });
+		const name = rowName(page, 'Cable ports');
+		const before = await name.boundingBox();
+		await region.evaluate((element) => element.scrollTo({ left: element.scrollWidth }));
+		await expect(network(page, 'Media')).toBeInViewport();
+		expect(await name.boundingBox()).toEqual(before);
+		expect(await sideways(page)).toBe(0);
+	});
+
+	test('show a control that gets the focus behind the names of the rows', async ({ page }) => {
+		test.skip(onPhone(), 'On a phone, the networks are below one another.');
+		await page.setViewportSize({ width: 1024, height: 768 });
+		await openNetworks(page, 'long');
+		const region = page.getByRole('region', { name: 'Networks', exact: true });
+		await region.evaluate((element) => element.scrollTo({ left: element.scrollWidth }));
+		await network(page, 'The Cameras Around The House')
+			.getByRole('button', { name: /^Change the addresses/ })
+			.focus();
+		// From the last network back to the first, which the names covered.
+		for (let step = 0; step < 12; step++) {
+			await page.keyboard.press('Shift+Tab');
+			const names = (await rowName(page, 'Cable ports').boundingBox())!;
+			const control = (await page.locator(':focus').boundingBox())!;
+			expect(control.x).toBeGreaterThanOrEqual(names.x + names.width);
+		}
+		// And forward again, past the right edge.
+		for (let step = 0; step < 12; step++) {
+			await page.keyboard.press('Tab');
+			const control = (await page.locator(':focus').boundingBox())!;
+			expect(control.x + control.width).toBeLessThan(1024);
+		}
+	});
+
+	test('have no page for a row that does not exist', async ({ page }) => {
+		await signedIn(page, 'default', '/networks/nowhere');
+		await expect(heading(page)).toHaveText('This page doesn’t exist');
 	});
 
 	test('open the devices of one network, and only those', async ({ page }) => {
@@ -427,23 +660,19 @@ test.describe('the networks', () => {
 			'aria-pressed',
 			'true'
 		);
-		await expect(page.getByRole('table').getByRole('link')).toHaveText([
-			'Printer',
-			'Kitchen-speaker'
-		]);
-		await page.getByRole('link', { name: 'Dashboard' }).click();
+		await expect(devices(page)).toHaveText(['Printer', 'Kitchen-speaker']);
+		await visit(page, 'Dashboard');
 		// Before the dashboard opens, the list of devices is still the same one, with its filter.
-		await expect(page.getByRole('table')).toHaveCount(0);
-		await page.getByRole('link', { name: 'Devices', exact: true }).click();
-		await expect(page.getByRole('table').getByRole('link')).toHaveCount(8);
+		await expect(devices(page)).toHaveCount(0);
+		await visit(page, 'Devices');
+		await expect(devices(page)).toHaveCount(8);
 	});
 
 	test('have an address for the devices of each one', async ({ page }) => {
 		await signedIn(page, 'default', '/devices?network=guest');
-		const devices = page.getByRole('table').getByRole('link');
-		await expect(devices).toHaveText(['Tablet']);
+		await expect(devices(page)).toHaveText(['Tablet']);
 		await page.reload();
-		await expect(devices).toHaveText(['Tablet']);
+		await expect(devices(page)).toHaveText(['Tablet']);
 	});
 
 	test('leave out what a simple network does not have', async ({ page }) => {
@@ -458,9 +687,9 @@ test.describe('the networks', () => {
 		await expect(fact(page, 'The Cameras Around The House', 'Can reach')).toHaveText('Unknown');
 		// A device whose network is unknown could be in this one.
 		await expect(fact(page, 'Work', 'Devices')).toHaveText('Unknown');
-		await expect(fact(page, 'Work', 'VLAN')).toHaveText('VLAN 40 and 50');
+		await expect(fact(page, 'Work', 'VLAN')).toHaveText('40 and 50');
 		await expect(fact(page, 'Work', 'Gives out (DHCP)')).toHaveText(
-			/Only fixed addresses\s+DHCP, for 12 hours/
+			/Only fixed addresses\s+for 12 hours/
 		);
 		await signedIn(page, 'missing', '/networks');
 		await expect(fact(page, 'Guest', 'Devices')).toHaveText('Unknown');
@@ -493,7 +722,7 @@ test.describe('changing what a network gives out', () => {
 		await expect(dialog(page)).toContainText(/Changing Home Network.*is undone in \d+ seconds/s);
 		await expect(dialog(page)).toHaveCount(0);
 		await expect(given(page, 'Home Network')).toHaveText(
-			/192\.168\.1\.20\s+to\s+192\.168\.1\.30\s+DHCP, for 1 day/
+			/192\.168\.1\.20\s+to\s+192\.168\.1\.30\s+for 1 day/
 		);
 		await expect(given(page, 'Guest')).toContainText('192.168.20.100');
 		expect(calls).toEqual([
@@ -529,7 +758,7 @@ test.describe('changing what a network gives out', () => {
 
 	test('offers nothing to change where DHCP is off', async ({ page }) => {
 		await openNetworks(page);
-		await expect(given(page, 'Management')).toHaveText('DHCP is off');
+		await expect(given(page, 'Management')).toHaveText('Off');
 		await expect(edit(page, 'Management')).toHaveCount(0);
 	});
 
@@ -560,9 +789,7 @@ test.describe('changing what a network gives out', () => {
 		await expect(last(page)).toBeFocused();
 		const { violations } = await new AxeBuilder({ page }).analyze();
 		expect(violations.map(({ id }) => id)).toEqual([]);
-		expect(
-			await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-		).toBeLessThanOrEqual(0);
+		expect(await sideways(page)).toBe(0);
 
 		await page.keyboard.press('Escape');
 		await expect(edit(page, 'Home Network')).toBeFocused();
@@ -627,7 +854,7 @@ test.describe('changing the cable ports of a network', () => {
 		await apply(page);
 		await expect(dialog(page)).toBeVisible();
 		await expect(dialog(page)).toHaveCount(0);
-		await expect(fact(page, 'Management', 'Cable ports')).toHaveText('No cable ports');
+		await expect(fact(page, 'Management', 'Cable ports')).toHaveText('None');
 		await edit(page, 'Management').click();
 		await port(page, 'lan1').selectOption('On, tagged');
 		await apply(page);
@@ -647,9 +874,7 @@ test.describe('changing the cable ports of a network', () => {
 		await port(page, 'lan1').selectOption('Off');
 		const { violations } = await new AxeBuilder({ page }).analyze();
 		expect(violations.map(({ id }) => id)).toEqual([]);
-		expect(
-			await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-		).toBeLessThanOrEqual(0);
+		expect(await sideways(page)).toBe(0);
 		await page.keyboard.press('Escape');
 		await expect(edit(page, 'Home Network')).toBeFocused();
 		await edit(page, 'Home Network').press('Enter');
@@ -839,9 +1064,7 @@ test.describe('changing a Wi-Fi', () => {
 		await expect(page.getByText('without accents')).toBeVisible();
 		const { violations } = await new AxeBuilder({ page }).analyze();
 		expect(violations.map(({ id }) => id)).toEqual([]);
-		expect(
-			await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-		).toBeLessThanOrEqual(0);
+		expect(await sideways(page)).toBe(0);
 
 		await page.keyboard.press('Escape');
 		await expect(edit(page, 'Maple')).toBeFocused();
@@ -874,6 +1097,7 @@ test.describe('changing a Wi-Fi', () => {
 });
 
 test.describe('every page', () => {
+	const smallest = { width: 1024, height: 768 };
 	const pages = [
 		...Object.keys(scenarios).map((scenario) => ({ scenario, route: '/', session: true })),
 		...['default', 'no-clients', 'long'].map((scenario) => ({
@@ -905,16 +1129,21 @@ test.describe('every page', () => {
 			}) => {
 				await page.emulateMedia({ colorScheme });
 				await (session ? signedIn : open)(page, scenario, route);
-				await expect(heading(page).first()).toBeAttached();
-				const { violations } = await new AxeBuilder({ page })
-					.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-					.analyze();
-				expect(
-					violations.map(({ id, nodes }) => `${id}: ${nodes.map(({ html }) => html).join('\n')}`)
-				).toEqual([]);
-				expect(
-					await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-				).toBeLessThanOrEqual(0);
+				// The narrowest screen with a side bar has the least room beside it.
+				for (const size of [page.viewportSize()!, ...(onPhone() ? [] : [smallest])]) {
+					await page.setViewportSize(size);
+					await expect(heading(page)).toBeVisible();
+					// The page has its content, and not only the title that it has while it loads.
+					if (scenario !== 'checking')
+						await expect(heading(page)).not.toHaveText(/^(Looking for|Reading your|Checking)/);
+					const { violations } = await new AxeBuilder({ page })
+						.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+						.analyze();
+					expect(
+						violations.map(({ id, nodes }) => `${id}: ${nodes.map(({ html }) => html).join('\n')}`)
+					).toEqual([]);
+					expect(await sideways(page)).toBe(0);
+				}
 			});
 		}
 	}

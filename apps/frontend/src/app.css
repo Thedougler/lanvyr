@@ -6,6 +6,15 @@
 		@apply text-[27px] leading-tight font-semibold tracking-tight lg:text-[40px] lg:leading-[1.1] lg:tracking-[-0.03em];
 	}
 
+	/* The first line of every page except the dashboard. */
+	.answer {
+		@apply text-[28px] leading-9 font-semibold tracking-tight wrap-anywhere;
+	}
+
+	.frame {
+		@apply rounded-xl border border-line bg-surface px-4 py-3 sm:px-6 lg:py-4;
+	}
+
 	/* A line of a list that opens something. */
 	.item {
 		@apply -mx-3 flex min-h-11 w-[calc(100%+1.5rem)] items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-raised/60;
@@ -31,7 +40,7 @@
 	}
 
 	.nav {
-		@apply flex min-h-11 items-center gap-3 rounded-lg px-3 font-medium text-ink-muted hover:bg-raised/60 hover:text-ink aria-[current]:bg-raised aria-[current]:text-ink;
+		@apply flex min-h-11 items-center gap-3 rounded-lg px-3 font-medium text-ink-muted hover:bg-raised/60 hover:text-ink aria-[current]:bg-transparent aria-[current]:text-ink;
 	}
 
 	.link {
@@ -39,14 +48,7 @@
 	}
 }
 
-/* A device comes in from the side. Pages change at once: a view transition would first take a picture of the old one. */
-@media (prefers-reduced-motion: no-preference) {
-	[data-panel] {
-		animation: arrive 250ms var(--ease-out-expo);
-	}
-}
-@keyframes arrive {
-	from {
-		translate: 24px;
-	}
+/* The open navigation of a phone covers the page, which then stays where it is. */
+:root:has([aria-controls='pages'][aria-expanded='true']) {
+	overflow: hidden;
 }

@@ -100,3 +100,6 @@ export const useNetworks = () =>
 		}),
 		() => queryClient
 	);
+
+/** Whether the router answered a page's question, and when it last did, in milliseconds. */
+export type Source = Pick<ReturnType<typeof useNetworks>, 'error' | 'dataUpdatedAt'>;

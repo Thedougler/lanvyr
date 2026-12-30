@@ -56,7 +56,7 @@
 			<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[15px]">
 				{#each facts as [label, value, code] (label)}
 					<dt class="text-ink-muted">{label}</dt>
-					<dd class={['break-all', code && 'font-mono text-sm leading-6']}>{value}</dd>
+					<dd class={[code && 'font-mono text-sm leading-6 break-all']}>{value}</dd>
 				{/each}
 			</dl>
 			<button class="button-quiet mt-3.5" onclick={copyFacts}>

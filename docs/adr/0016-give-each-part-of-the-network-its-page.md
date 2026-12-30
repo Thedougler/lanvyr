@@ -29,7 +29,6 @@ list below it has the features with their state, and on a desktop one of them is
   the copies of its settings.
 - Tailscale and port forwards are both on Remote access, because both open the home to someone outside. In UniFi,
   they're in two places. The search has UniFi's names for them.
-- The pages Devices and Networks, and the navigation, were built before this decision and still have to change.
 - On a phone, the list comes first, so a feature that is open first on a desktop takes one press more. A button with the
   name of the current page opens the navigation, because seven entries don't fit in a row.
 - The prototype stays on the branch `prototype/116-navigation`, and the product is built without its code.

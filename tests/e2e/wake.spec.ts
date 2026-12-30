@@ -1,6 +1,7 @@
 // Turning on Wake-on-LAN, and waking a device from its page and from the list, with a made-up product API.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { deviceRow, devices, onPhone, sideways, visit } from './pages.ts';
 
 const server = '/devices/3c%3A2a%3Af4%3A10%3A9b%3Aea';
 const nas = '/devices/3c%3A2a%3Af4%3A10%3A9b%3Ae9';
@@ -15,9 +16,7 @@ const section = (page: Page) => page.getByRole('region', { name: 'Wake-on-LAN' }
 const button = (page: Page, name: string) =>
 	section(page).getByRole('button', { name, exact: true });
 const fits = async (page: Page) => {
-	expect(
-		await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-	).toBeLessThanOrEqual(0);
+	expect(await sideways(page)).toBe(0);
 	const { violations } = await new AxeBuilder({ page })
 		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
 		.analyze();
@@ -26,7 +25,7 @@ const fits = async (page: Page) => {
 
 test('one press turns it on, and the page stays usable meanwhile', async ({ page }) => {
 	await open(page, 'asleep');
-	await expect(page.getByRole('heading', { level: 1, name: 'Server' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Server' })).toBeVisible();
 	await button(page, 'Turn on Wake-on-LAN').press('Enter');
 	await expect(section(page).getByRole('status')).toHaveText('Checking the router');
 	await expect(section(page).getByRole('status')).toHaveText('Installing Wake-on-LAN');
@@ -85,24 +84,25 @@ test('after 2 minutes without the device, the page says what to check on it', as
 
 test('the list has the devices that are off, last, and wakes them', async ({ page }) => {
 	await open(page, 'wakes', '/devices');
-	const rows = page.getByRole('table').getByRole('row');
-	await expect(rows.nth(-2)).toContainText('Server');
-	await expect(rows.last()).toContainText('Unnamed device');
+	await expect(devices(page).nth(-2)).toHaveText('Server');
+	await expect(devices(page).last()).toHaveText('Unnamed device');
 	await fits(page);
 	await page.getByLabel('Find a device').fill('server');
-	await expect(page.getByRole('table').getByRole('link')).toHaveText(['Server']);
+	await expect(devices(page)).toHaveText(['Server']);
 	await page.getByRole('button', { name: 'Wake Server' }).press('Enter');
 	await expect(page.getByRole('button', { name: 'Waking Server' })).toBeFocused();
 	// The button is not a part of the link to the device.
 	await expect(page).toHaveURL(/#\/devices$/);
-	await expect(page.getByRole('status').filter({ hasText: 'Server is back' })).toBeAttached();
-	await expect(rows.last()).toContainText('Gbit/s');
+	// On a desktop, the only match is open beside the list, and says it there.
+	const news = onPhone() ? 'Server is back' : 'Back after 3 seconds';
+	await expect(page.getByRole('status').filter({ hasText: news })).toBeAttached();
+	await expect(deviceRow(page, 'Server')).toContainText('192.168.1.20');
 	// The button is gone, and the keyboard continues at the same device.
 	await expect(page.getByRole('link', { name: 'Server' })).toBeFocused();
 });
 
 test('the list has room for its button beside an open device', async ({ page }) => {
-	test.skip(test.info().project.name === 'phone', 'A phone shows one of the two.');
+	test.skip(onPhone(), 'A phone shows one of the two.');
 	await page.setViewportSize({ width: 1024, height: 800 });
 	await open(page, 'wakes', nas);
 	await page.getByRole('button', { name: 'Wake Server' }).click();
@@ -110,7 +110,7 @@ test('the list has room for its button beside an open device', async ({ page }) 
 	// Its longest text beside the button.
 	await open(page, 'stays-off', nas);
 	await page.getByRole('button', { name: 'Wake Server' }).click();
-	await expect(page.getByRole('row', { name: /Server/ }).getByText('No answer')).toBeVisible();
+	await expect(deviceRow(page, 'Server').getByText('No answer')).toBeVisible();
 	await page.getByRole('button', { name: 'Wake Server' }).click();
 	await fits(page);
 });
@@ -120,11 +120,11 @@ test('a refusal stands only on the page where somebody asked', async ({ page }) 
 	await button(page, 'Turn on Wake-on-LAN').click();
 	await expect(section(page)).toContainText('can’t be installed next to');
 	const go = async (name: string) => {
-		await page.getByRole('link', { name: 'Devices', exact: true }).click();
+		await visit(page, 'Devices');
 		await page.getByRole('link', { name, exact: true }).click();
 	};
 	await go('NAS');
-	await expect(page.getByRole('heading', { level: 1, name: 'NAS' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'NAS' })).toBeVisible();
 	await expect(button(page, 'Turn on Wake-on-LAN')).toBeVisible();
 	await expect(section(page)).not.toContainText('can’t be installed');
 	await go('Server');
@@ -172,7 +172,7 @@ test('a connected device on a cable can be woken too, and one on Wi-Fi can’t',
 	await button(page, 'Wake').click();
 	await expect(section(page).getByRole('status')).toHaveText('It was already on');
 	await open(page, 'wakes', '/devices/3c%3A2a%3Af4%3A10%3A9b%3Ae4');
-	await expect(page.getByRole('heading', { level: 1, name: 'Work-laptop' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Work-laptop' })).toBeVisible();
 	await expect(section(page)).toHaveCount(0);
 });
 
@@ -185,8 +185,8 @@ test('the page says when the router could not send', async ({ page }) => {
 	await button(page, 'Wake').click();
 	await expect(section(page).getByRole('alert')).toContainText('couldn’t send');
 	// The list says the same, and not that the device stayed silent.
-	await page.getByRole('link', { name: 'Devices', exact: true }).click();
-	await expect(page.getByRole('row', { name: /Server/ }).getByText('Not sent')).toBeInViewport();
+	await visit(page, 'Devices');
+	await expect(deviceRow(page, 'Server').getByText('Not sent')).toBeInViewport();
 	await expect(
 		page.getByRole('status').filter({ hasText: 'The router couldn’t wake Server' })
 	).toBeAttached();

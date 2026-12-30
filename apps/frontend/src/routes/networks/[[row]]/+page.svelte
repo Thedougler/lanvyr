@@ -1,20 +1,12 @@
 <script lang="ts">
 	// The networks side by side, one column each, so that a difference between two of them shows as one.
 	import type { Network } from '@lanvyr/api-client';
-	import EthernetPort from '@lucide/svelte/icons/ethernet-port';
-	import Hash from '@lucide/svelte/icons/hash';
-	import Laptop from '@lucide/svelte/icons/laptop-minimal';
-	import ListOrdered from '@lucide/svelte/icons/list-ordered';
-	import Router from '@lucide/svelte/icons/router';
-	import Tag from '@lucide/svelte/icons/tag';
-	import Waypoints from '@lucide/svelte/icons/waypoints';
-	import Wifi from '@lucide/svelte/icons/wifi';
+	import Icon from '@lucide/svelte/icons/network';
 	import { tick, type Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
 	import DhcpForm from '#lib/components/DhcpForm.svelte';
-	import FactIcon from '#lib/components/FactIcon.svelte';
+	import FeaturePage from '#lib/components/FeaturePage.svelte';
 	import NetworkIcon from '#lib/components/NetworkIcon.svelte';
-	import Notice from '#lib/components/Notice.svelte';
 	import PortsForm from '#lib/components/PortsForm.svelte';
 	import WifiForm from '#lib/components/WifiForm.svelte';
 	import { useClients, useNetworks } from '#lib/queries.ts';
@@ -43,35 +35,68 @@
 	}
 
 	const words = text.networks;
+	interface Fact {
+		label: string;
+		cell: Snippet<[Network]>;
+		/** A row that no network has anything for is left out. */
+		shown?: boolean;
+		/** The first of its group, with a line above it. */
+		first?: boolean;
+	}
+	// What people ask first, and then ports and addresses.
 	let facts = $derived(
 		(
 			[
-				{ Icon: Waypoints, label: words.reach, cell: reach, shown: true },
-				{ Icon: Laptop, label: words.devices, cell: devices, shown: true },
-				{ Icon: Wifi, label: words.wifi, cell: wifi, shown: all.some(({ wifi }) => wifi.length) },
-				{ Icon: EthernetPort, label: words.ports, cell: ports, shown: true },
-				{ Icon: Tag, label: words.vlan, cell: vlan, shown: all.some(({ vlans }) => vlans.length) },
-				{ Icon: Router, label: words.address, cell: address, shown: true },
-				{ Icon: ListOrdered, label: words.dhcp, cell: dhcp, shown: true },
-				{ Icon: Hash, label: words.ipv6, cell: ipv6, shown: all.some(({ ipv6 }) => ipv6.length) }
-			] satisfies {
-				Icon: typeof Wifi;
-				label: string;
-				cell: Snippet<[Network]>;
-				shown: boolean;
-			}[]
-		).filter(({ shown }) => shown)
+				{ label: words.reach, cell: reach, first: true },
+				{ label: words.devices, cell: devices },
+				{ label: words.wifi, cell: wifi, shown: all.some(({ wifi }) => wifi.length) },
+				{ label: words.ports, cell: ports, first: true },
+				{ label: words.vlan, cell: vlan, shown: all.some(({ vlans }) => vlans.length) },
+				{ label: words.address, cell: address },
+				{ label: words.dhcp, cell: dhcp },
+				{ label: words.ipv6, cell: ipv6, shown: all.some(({ ipv6 }) => ipv6.length) }
+			] satisfies Fact[] as Fact[]
+		).filter(({ shown = true }) => shown)
+	);
+	const line = ({ first }: Fact) => (first ? 'mt-3 border-t border-line pt-4 pb-2.5' : 'py-2.5');
+
+	// The browser leaves a control that gets the keyboard focus behind the names of the rows, or half past the edge.
+	let names = $state<HTMLElement>();
+	function uncover({ currentTarget, target }: FocusEvent & { currentTarget: HTMLElement }) {
+		// Below one another, on a phone, the networks don't scroll.
+		if (!names?.offsetWidth || !(target instanceof Element)) return;
+		if (target === currentTarget || !target.matches(':focus-visible')) return;
+		// The outline of the focus is 2 px wide, and 3 px away.
+		const outline = 5;
+		const { left, right } = target.getBoundingClientRect();
+		const before = left - outline - names.getBoundingClientRect().right;
+		const after = right + outline - currentTarget.getBoundingClientRect().right;
+		if (before < 0) currentTarget.scrollBy({ left: before });
+		else if (after > 0) currentTarget.scrollBy({ left: Math.min(after, before) });
+	}
+
+	// The rows of the page. The list beside them appears with the second one.
+	let rows = $derived(
+		all.length
+			? [
+					{
+						id: 'all',
+						Icon,
+						name: words.all,
+						state: words.names(all.map(({ name }) => words.name(name))),
+						detail: sideBySide
+					}
+				]
+			: []
 	);
 </script>
-
-<svelte:head><title>{text.nav.networks} · {text.product}</title></svelte:head>
 
 <!-- The value is the button. It lies behind the value, because a button can't hold a list. -->
 {#snippet editable(key: string, label: string, value: Snippet)}
 	<div class="relative isolate">
 		<button
 			id="change {key}"
-			class="absolute -inset-x-2 -inset-y-2.5 rounded-lg hover:bg-raised lg:-inset-x-3"
+			class="absolute -inset-x-2 -inset-y-2.5 rounded-lg hover:bg-raised focus-visible:-outline-offset-2 lg:-inset-x-3"
 			aria-label={label}
 			onclick={() => (changing = key)}
 		></button>
@@ -102,7 +127,7 @@
 		{@render missing(words.unknown)}
 	{:else if count}
 		<a
-			href={resolve(`/devices?network=${encodeURIComponent(network.name)}`)}
+			href={resolve(`/devices/[[mac]]?network=${encodeURIComponent(network.name)}`, {})}
 			class="link -my-2.5 inline-flex min-h-11 items-center"
 		>
 			{text.devices(count)}
@@ -224,62 +249,61 @@
 	{/if}
 {/snippet}
 
-<main class="mx-auto w-full max-w-332 min-w-0 px-6 pt-5 pb-14 lg:px-12 lg:pt-10">
-	{#if networks.error}
-		<Notice error={networks.error} last={networks.dataUpdatedAt} />
-	{:else}
-		<div role="status">
-			<h1 class={all.length ? 'sr-only' : 'title'}>
-				{networks.data ? words.title(all.length) : words.loading}
-			</h1>
+{#snippet sideBySide()}
+	<!-- More networks than fit are reached by scrolling, with the keyboard too. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<div
+		role="region"
+		aria-label={text.nav.networks}
+		tabindex="0"
+		onfocusin={uncover}
+		class="relative mt-5 focus-visible:-outline-offset-2 lg:-mr-10 lg:grid lg:auto-cols-[minmax(12.5rem,20rem)] lg:grid-flow-col lg:overflow-x-auto lg:pr-10 lg:pb-3"
+		style:grid-template-rows="auto repeat({facts.length}, auto)"
+		style:grid-template-columns="9.5rem"
+	>
+		<!-- The names of the rows, for the eye. Each network has them for a screen reader. -->
+		<div
+			bind:this={names}
+			aria-hidden="true"
+			class="sticky left-0 z-10 row-span-full grid grid-rows-subgrid bg-surface text-ink-muted max-lg:hidden"
+		>
+			<span></span>
+			{#each facts as fact (fact.label)}<div class={line(fact)}>{fact.label}</div>{/each}
 		</div>
-		{#if all.length}
-			<!-- More networks than fit are reached by scrolling, with the keyboard too. -->
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<div
-				role="region"
-				aria-label={text.nav.networks}
-				tabindex="0"
-				class="relative lg:-mr-12 lg:-ml-3 lg:grid lg:auto-cols-[minmax(12.5rem,20rem)] lg:grid-flow-col lg:overflow-x-auto lg:pr-12 lg:pb-3"
-				style:grid-template-rows="auto repeat({facts.length}, auto)"
-				style:grid-template-columns="3.5rem"
+		{#each all as network (network.name)}
+			<section
+				aria-label={words.name(network.name)}
+				class="max-lg:not-first-of-type:mt-10 lg:row-span-full lg:grid lg:grid-rows-subgrid"
 			>
-				<div
-					class="sticky left-0 z-10 row-span-full grid grid-rows-subgrid bg-canvas pl-3 max-lg:hidden"
-				>
-					<span></span>
-					{#each facts as { Icon, label } (label)}
-						<div class="border-t border-line py-3"><FactIcon {Icon} {label} /></div>
-					{/each}
+				<div class="lg:px-3">
+					<h2 class="flex items-start gap-2.5 leading-6 font-semibold wrap-anywhere">
+						<span class="mt-0.5"><NetworkIcon name={network.name} /></span>
+						{words.name(network.name)}
+					</h2>
+					{#if !network.up}<p class="pl-7.5 text-ink-muted">{words.down}</p>{/if}
 				</div>
-				{#each all as network (network.name)}
-					<section
-						aria-label={words.name(network.name)}
-						class="max-lg:not-first-of-type:mt-10 lg:row-span-full lg:grid lg:grid-rows-subgrid"
-					>
-						<div class="pr-6 pb-3">
-							<h2 class="flex items-start gap-2.5 text-lg leading-6 font-semibold wrap-anywhere">
-								<span class="mt-0.5"><NetworkIcon name={network.name} /></span>
-								{words.name(network.name)}
-							</h2>
-							{#if !network.up}<p class="pl-7.5 text-ink-muted">{words.down}</p>{/if}
+				<dl class="lg:contents">
+					{#each facts as fact (fact.label)}
+						<div
+							class={[
+								line(fact),
+								'max-lg:grid max-lg:grid-cols-[7rem_minmax(0,1fr)] max-lg:gap-x-3 lg:px-3'
+							]}
+						>
+							<dt class="text-ink-muted lg:sr-only">{fact.label}</dt>
+							<dd class="min-w-0 wrap-anywhere">{@render fact.cell(network)}</dd>
 						</div>
-						<dl class="lg:contents">
-							{#each facts as { Icon, label, cell } (label)}
-								<div
-									class="border-t border-line py-3 max-lg:grid max-lg:grid-cols-[1.75rem_minmax(0,1fr)] max-lg:gap-x-2 lg:pr-6"
-								>
-									<dt>
-										<span class="sr-only max-lg:hidden">{label}</span>
-										<span class="lg:hidden"><FactIcon {Icon} {label} /></span>
-									</dt>
-									<dd class="min-w-0 wrap-anywhere">{@render cell(network)}</dd>
-								</div>
-							{/each}
-						</dl>
-					</section>
-				{/each}
-			</div>
-		{/if}
-	{/if}
-</main>
+					{/each}
+				</dl>
+			</section>
+		{/each}
+	</div>
+{/snippet}
+
+<FeaturePage
+	name={text.nav.networks}
+	source={networks}
+	answer={networks.data ? words.title(all.length) : words.loading}
+	{rows}
+	href={(row?: string) => resolve('/networks/[[row]]', row ? { row } : {})}
+/>

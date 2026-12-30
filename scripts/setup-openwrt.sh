@@ -17,9 +17,17 @@ image_sha256=968ef1e1c9aaa312048a13f175c9fe98de758b304fffa08cb9e61e182fca4821
 
 target=.openwrt/$release
 
+# OpenWrt's server sends about 4 MB/s, and sometimes resets a transfer or leaves it hanging. On its own, --retry does nothing
+# about either. Under 100 kB/s, the SDK would take 47 minutes, so a minute of that is a transfer that hangs.
+# Source: https://curl.se/docs/manpage.html, --retry-all-errors and --speed-limit
+fetch() { curl -fsSL --retry 3 --retry-all-errors --speed-limit 100000 --speed-time 60 "$@"; }
+
 # download <file> <sha256>
 download() {
-	curl -fsSL --retry 3 -o "$target/$1" "https://downloads.openwrt.org/releases/$release/targets/x86/64/$1"
+	# A runner names its cache of downloads in HTTP_CACHE. It asks OpenWrt's server for what it doesn't keep.
+	local server=https://downloads.openwrt.org
+	[ -z "${HTTP_CACHE:-}" ] || server=http://$HTTP_CACHE/downloads.openwrt.org
+	fetch -o "$target/$1" "$server/releases/$release/targets/x86/64/$1"
 	echo "$2  $target/$1" | sha256sum -c - >/dev/null
 }
 
@@ -70,7 +78,7 @@ package_feed() {
 	local work url=https://downloads.openwrt.org/releases/$release/packages/x86_64/packages
 	work=$(mktemp -d)
 	mkdir "$work/root" "$work/feed"
-	curl -fsSL --retry 3 -o "$work/feed/packages.adb" "$url/packages.adb"
+	fetch -o "$work/feed/packages.adb" "$url/packages.adb"
 	apk() {
 		"$target/sdk/staging_dir/host/bin/apk" --root "$work/root" --arch x86_64 --no-cache \
 			--keys-dir "$PWD/$target/rootfs/etc/apk/keys" --repository "$url/packages.adb" "$@"

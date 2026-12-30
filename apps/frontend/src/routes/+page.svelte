@@ -154,7 +154,7 @@
 
 <main class="mx-auto w-full max-w-332 px-6 pt-5 pb-14 lg:px-12 lg:pt-10">
 	{#if health.error}
-		<Notice error={health.error} last={health.dataUpdatedAt} />
+		<Notice error={health.error} last={health.dataUpdatedAt} verdict />
 	{:else}
 		<div role="status"><h1 class="title">{verdict}</h1></div>
 		<div class="mt-6 lg:mt-8">
@@ -169,11 +169,11 @@
 		<!-- What to try gets the full width. The rows stay where they are. -->
 		<div
 			class={[
-				'mt-6 grid gap-x-16 gap-y-8 lg:mt-8',
-				!trouble && 'xl:grid-cols-[minmax(0,1fr)_minmax(0,420px)]'
+				'mt-6 grid grid-cols-1 items-start gap-6 lg:mt-8',
+				!trouble && (past.length || weak.length) && 'xl:grid-cols-2'
 			]}
 		>
-			<ul aria-label={text.partColumn}>
+			<ul aria-label={text.partColumn} class="frame">
 				{#each rows as name (name)}
 					{const part = $derived(findPart(data, name))}
 					{const past = $derived(
@@ -202,7 +202,9 @@
 			</ul>
 
 			{#if past.length || weak.length}
-				<div class={['grid content-start gap-x-16 lg:grid-cols-2', !trouble && 'xl:grid-cols-1']}>
+				<div
+					class={['frame grid grid-cols-1 gap-x-12 lg:grid-cols-2', !trouble && 'xl:grid-cols-1']}
+				>
 					{#if past.length}
 						<ul aria-label={text.happened.title}>
 							<!-- Counted from the oldest, so that a button stays the same one when its age grows. -->
@@ -231,7 +233,7 @@
 						<ul aria-label={text.weakSignal}>
 							{#each weak.slice(0, 5) as client (client.mac)}
 								<li>
-									<a href={resolve('/devices/[mac]', { mac: client.mac })} class="item">
+									<a href={resolve('/devices/[[mac]]', { mac: client.mac })} class="item">
 										<DeviceIcon {client} />
 										<span class="min-w-0 truncate">{client.name ?? text.clients.unnamed}</span>
 										<span class="ml-auto flex shrink-0 items-center gap-2.5 text-warn">

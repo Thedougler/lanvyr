@@ -100,6 +100,8 @@ export const text = {
 	product: 'Lanvyr',
 	nav: {
 		label: 'Main',
+		/** On a phone, where the current page has no name of its own. */
+		menu: 'Menu',
 		dashboard: 'Dashboard',
 		devices: 'Devices',
 		networks: 'Networks',
@@ -302,16 +304,14 @@ export const text = {
 		left: 'Not connected',
 		noMatch: 'No device matches',
 		reset: 'Show all devices',
-		name: 'Name',
-		by: 'Connected by',
-		connection: 'Connection',
-		address: 'Address',
+		noAddress: 'Unknown address',
 		unnamed: 'Unnamed device',
 		wifi: (band: string) => `Wi-Fi ${band} GHz`,
 		wired: 'Wired',
 		strength: { good: 'Good', weak: 'Weak', veryWeak: 'Very weak', unknown: 'Unknown' },
-		dBm: (signal: number) => `${signal}\u00a0dBm`,
-		cable: 'Connected'
+		/** The same, where nothing beside it says that it's about the signal. */
+		signal: { weak: 'Weak signal', veryWeak: 'Very weak signal' },
+		dBm: (signal: number) => `${signal}\u00a0dBm`
 	},
 	networks: {
 		title: (count: number) => plural(count, 'Network'),
@@ -320,15 +320,17 @@ export const text = {
 		down: 'Not active',
 		unknown: 'Unknown',
 
-		// The rows have an icon for a name, so each value says what it is.
+		all: 'All networks',
+		names: (names: string[]) => list.format(names),
+
 		reach: 'Can reach',
 		internet: 'Internet',
-		nothing: 'Reaches nothing else',
+		nothing: 'Nothing else',
 		some: 'some traffic',
 
 		devices: 'Devices',
 		wifi: 'Wi-Fi',
-		noWifi: 'No Wi-Fi',
+		noWifi: 'None',
 		unnamed: 'Unnamed',
 		bands: (bands: string[]) => `${list.format(bands)}\u00a0GHz`,
 		security: {
@@ -343,21 +345,20 @@ export const text = {
 		isolated: 'Devices can’t see each other',
 
 		ports: 'Cable ports',
-		noPorts: 'No cable ports',
+		noPorts: 'None',
 		tagged: 'tagged',
 		vlan: 'VLAN',
-		vlans: (vlans: number[]) => `VLAN ${list.format(vlans.map(String))}`,
-		noVlan: 'No VLAN',
+		vlans: (vlans: number[]) => list.format(vlans.map(String)),
+		noVlan: 'None',
 		address: 'Router address',
-		noAddress: 'No address',
+		noAddress: 'None',
 		dhcp: 'Gives out (DHCP)',
-		noDhcp: 'DHCP is off',
+		noDhcp: 'Off',
 		fixed: 'Only fixed addresses',
 		to: 'to',
-		lease: (seconds: number | null) =>
-			`DHCP, ${seconds === null ? 'for good' : `for ${exactly(seconds)}`}`,
+		lease: (seconds: number | null) => (seconds === null ? 'for good' : `for ${exactly(seconds)}`),
 		ipv6: 'IPv6',
-		noIpv6: 'No IPv6'
+		noIpv6: 'None'
 	},
 	changeWifi: {
 		open: (name: string) => `Change ${name}`,
@@ -488,7 +489,6 @@ export const text = {
 		openSoftware: 'Open the packages in LuCI'
 	},
 	client: {
-		close: 'Close',
 		back: 'All devices',
 		gone: 'This device isn’t connected',
 		path: 'How it reaches the internet',
