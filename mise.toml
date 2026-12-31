@@ -117,7 +117,7 @@ description = "Install the packages on a stock OpenWrt root filesystem and use t
 vars = { system_packages = "apt:libatomic1" }
 enable_tools = ["node", "pnpm", "github:proot-me/proot"]
 depends = ["package"]
-sources = ["openwrt/**", "tests/router/**", "tests/change-plugin.ts", "tests/feed.ts", "vitest.config.js", "scripts/package.sh", "scripts/setup-openwrt.sh", "apps/**", "packages/**", "pnpm-lock.yaml"]
+sources = ["openwrt/**", "tests/router/**", "tests/change-plugin.ts", "tests/feed.ts", "vitest.config.js", "scripts/package.sh", "scripts/sign-packages.sh", "scripts/setup-openwrt.sh", "apps/**", "packages/**", "pnpm-lock.yaml"]
 run = "pnpm exec vitest run tests/router"
 
 # Not a `ci:` task, because it needs /dev/kvm, which most machines and the runners of the other checks don't have.
@@ -128,7 +128,7 @@ vars = { system_packages = "apt:libatomic1 apt:openssh-client" }
 enable_tools = ["node", "pnpm", "github:proot-me/proot", "github:cross-platform-actions/resources"]
 depends = ["package"]
 # Every file that decides the result, because scripts/vm-plan.sh leaves out a run when none of them changed.
-sources = ["mise.toml", "package.json", "pnpm-workspace.yaml", "LICENSE", ".forgejo/workflows/vm.yml", "scripts/vm-plan.sh", "openwrt/**", "tests/router/**", "tests/vm/**", "tests/change-plugin.ts", "tests/feed.ts", "vitest.config.js", "scripts/package.sh", "scripts/setup-openwrt.sh", "apps/**", "packages/**", "pnpm-lock.yaml"]
+sources = ["mise.toml", "package.json", "pnpm-workspace.yaml", "LICENSE", ".forgejo/workflows/vm.yml", "scripts/vm-plan.sh", "openwrt/**", "tests/router/**", "tests/vm/**", "tests/change-plugin.ts", "tests/feed.ts", "vitest.config.js", "scripts/package.sh", "scripts/sign-packages.sh", "scripts/setup-openwrt.sh", "apps/**", "packages/**", "pnpm-lock.yaml"]
 # Each file of tests/vm boots a router of its own. Four at once use up to 2.6 cores (Prometheus, the 7 days to 2026-12-28), and a
 # KVM runner is sure of 2 on a busy node, where a router then took more than its 45 s to start. Two at a time fit. The
 # variable, because the runner sets it too, and it outranks Vitest's configuration.

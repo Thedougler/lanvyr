@@ -28,6 +28,34 @@ The sign-in page only says whether the internet works. During an outage, it also
 | Flash | 128 MB |
 | Architecture | ARM64 or x86-64 |
 
+## Install
+
+1. Into an empty folder, download the two `.apk` files and `lanvyr.pem`, Lanvyr's public key, from the
+   [latest release](https://git.nickdavenock.pro/Thedougler/lanvyr-src/releases/latest).
+2. In that folder, copy the key to where `apk` keeps the keys it trusts, and the packages to the router:
+
+   ```sh
+   scp -O lanvyr.pem root@192.168.1.1:/etc/apk/keys/
+   scp -O lanvyr-*.apk root@192.168.1.1:/tmp/
+   ```
+
+3. Install the packages on the router:
+
+   ```sh
+   apk update
+   apk add /tmp/lanvyr-*.apk
+   rm /tmp/lanvyr-*.apk
+   ```
+
+   `apk update` lets `apk` find what Lanvyr needs from OpenWrt's packages. `apk` checks the
+   signatures. The last command keeps the next version from meeting these files. If it reports `UNTRUSTED signature` or `file integrity error`, the key is missing on the router, or a file
+   isn't the one that Lanvyr published. Repeat these steps with new downloads, and don't add `--allow-untrusted`.
+
+Lanvyr then opens at the router's address, and LuCI stays at `/cgi-bin/luci`. To go back, run
+`apk del lanvyr-web lanvyr-core`. LuCI then opens at the router's address again.
+
+To install a later version, repeat these steps.
+
 ## Develop
 
 ```sh
@@ -64,8 +92,33 @@ its name to the address, such as `http://localhost:5173/?scenario=outage`. The n
    apk add --allow-untrusted /tmp/lanvyr-*.apk
    ```
 
-Lanvyr then opens at the router's address, and LuCI stays at `/cgi-bin/luci`. To go back, run
-`apk del lanvyr-web lanvyr-core`. LuCI then opens at the router's address again.
+## Replace the signing key
+
+`.forgejo/workflows/release.yml` signs each release with the private key in the repository's Actions secret
+`LANVYR_SIGNING_KEY`. The secret is the only copy, and Forgejo doesn't show it. When the key is lost or someone else has it,
+make a new one. You need a login with administrator access to the repository.
+
+1. In a checkout of the repository, make a private key outside of it, and replace the public key:
+
+   ```sh
+   key=$(mktemp)
+   openssl ecparam -name prime256v1 -genkey -noout -out "$key"
+   openssl ec -in "$key" -pubout -out openwrt/lanvyr.pem
+   ```
+
+2. Replace the secret, and delete the file:
+
+   ```sh
+   fgj secret set LANVYR_SIGNING_KEY < "$key"
+   rm "$key"
+   ```
+
+3. Merge the new `openwrt/lanvyr.pem` in a pull request whose title starts with `fix:`, which starts a new release. Until
+   the merge, a release fails instead of publishing packages that don't match its key.
+4. Check that the new release has both packages and the new `lanvyr.pem`. If someone else has the old key, delete the files
+   of the older releases.
+5. Tell people to repeat the steps in [Install](#install). The new `lanvyr.pem` replaces the old one on their router, which
+   then refuses packages that were signed with the old key.
 
 ## Where things are
 

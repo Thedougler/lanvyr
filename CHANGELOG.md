@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://git.nickdavenock.pro/Thedougler/lanvyr-src/compare/0.14.1...0.15.0) (2026-12-31)
+
+
+### Features
+
+* put signed packages on each release ([#83](https://git.nickdavenock.pro/Thedougler/lanvyr-src/issues/83)) ([d63f540](https://git.nickdavenock.pro/Thedougler/lanvyr-src/commit/d63f5400f48016d48f5cb608174c53648895f640))
+
 ## [0.14.1](https://git.nickdavenock.pro/Thedougler/lanvyr-src/compare/0.14.0...0.14.1) (2026-12-31)
 
 
