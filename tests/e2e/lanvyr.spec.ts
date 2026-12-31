@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Page } from '@playwright/test';
 import { password, scenarios } from '../../apps/frontend/dev/product-api.ts';
-import { deviceRow, devices, menuButton, onPhone, sideways, visit } from './pages.ts';
+import { askAgain, deviceRow, devices, menuButton, onPhone, sideways, visit } from './pages.ts';
 
 // A page that throws, or loads what its own security policy blocks, fails its test, also when the test looks at something
 // else.
@@ -245,9 +245,15 @@ test.describe('the dashboard', () => {
 		const incident = page.getByRole('button', { name: 'Your provider didn’t answer' });
 		await incident.press('Enter');
 		await expect(row(page, 'Your provider')).toContainText('Not working');
-		const seen = older;
-		await expect.poll(() => older, { timeout: 8000 }).toBeGreaterThan(seen);
-		await page.waitForResponse((response) => /health/.test(response.request().postData() ?? ''));
+		// The page has shown the first of the two answers once it asks for the second.
+		for (let round = 0; round < 2; round++) {
+			const answer = page.waitForResponse((response) =>
+				/health/.test(response.request().postData() ?? '')
+			);
+			await askAgain(page);
+			await (await answer).finished();
+		}
+		expect(older).toBeGreaterThan(5);
 		await expect(incident).toHaveAttribute('aria-pressed', 'true');
 		await expect(incident).toBeFocused();
 
@@ -273,11 +279,12 @@ test.describe('the dashboard', () => {
 			page.evaluate((to) => {
 				history.replaceState(history.state, '', `/?scenario=${to}#/`);
 			}, scenario);
-		// The page asks every 5 seconds, which is as long as an assertion waits by itself.
 		await become('outage');
-		await expect(row(page, 'Your provider')).toContainText('Unplug the modem', { timeout: 8000 });
+		await askAgain(page);
+		await expect(row(page, 'Your provider')).toContainText('Unplug the modem');
 		await become('quiet');
-		await expect(heading(page)).toHaveText('Everything works', { timeout: 8000 });
+		await askAgain(page);
+		await expect(heading(page)).toHaveText('Everything works');
 		await expect(parts(page).getByRole('list')).toHaveCount(0);
 	});
 
@@ -468,8 +475,8 @@ test.describe('the devices', () => {
 		await signedIn(page, 'default', '/devices');
 		await expect(detail(page, 'Printer')).toBeVisible();
 		weaker = true;
-		// The page asks every 5 seconds, which is as long as an assertion waits by itself.
-		await expect(devices(page).first()).toHaveText('Tablet', { timeout: 8000 });
+		await askAgain(page);
+		await expect(devices(page).first()).toHaveText('Tablet');
 		await expect(detail(page, 'Printer')).toBeVisible();
 		await page.unrouteAll({ behavior: 'ignoreErrors' });
 	});
@@ -525,11 +532,12 @@ test.describe('the devices', () => {
 	}) => {
 		await signedIn(page, 'default', '/devices/3c%3A2a%3Af4%3A10%3A9b%3Ae9');
 		await expect(page.getByRole('heading', { name: 'NAS' })).toBeFocused();
-		// The page asks every 5 seconds, which is as long as an assertion waits by itself.
 		await page.route('**/ubus', (route) => route.abort());
-		await expect(heading(page)).toHaveText('Your router doesn’t answer', { timeout: 8000 });
+		await askAgain(page);
+		await expect(heading(page)).toHaveText('Your router doesn’t answer');
 		await page.unrouteAll({ behavior: 'ignoreErrors' });
-		await expect(page.getByRole('heading', { name: 'NAS' })).toBeVisible({ timeout: 8000 });
+		await askAgain(page);
+		await expect(page.getByRole('heading', { name: 'NAS' })).toBeVisible();
 		await visit(page, 'Devices');
 		await expect(page.getByRole('link', { name: 'NAS', exact: true })).toBeFocused();
 	});
@@ -1285,28 +1293,39 @@ test.describe('every page', () => {
 		{ scenario: 'default', route: '/nowhere', session: true }
 	];
 	for (const { scenario, route, session } of pages) {
-		for (const colorScheme of ['light', 'dark'] as const) {
-			test(`is accessible and fits: ${scenario} ${route}${session ? '' : ' signed out'}, ${colorScheme}`, async ({
-				page
-			}) => {
-				await page.emulateMedia({ colorScheme });
-				await (session ? signedIn : open)(page, scenario, route);
-				// The narrowest screen with a side bar has the least room beside it.
-				for (const size of [page.viewportSize()!, ...(onPhone() ? [] : [smallest])]) {
-					await page.setViewportSize(size);
-					await expect(heading(page)).toBeVisible();
-					// The page has its content, and not only the title that it has while it loads.
-					if (scenario !== 'checking')
-						await expect(heading(page)).not.toHaveText(/^(Looking for|Reading your|Checking)/);
+		test(`is accessible and fits: ${scenario} ${route}${session ? '' : ' signed out'}`, async ({
+			page
+		}) => {
+			await (session ? signedIn : open)(page, scenario, route);
+			// The narrowest screen with a side bar has the least room beside it.
+			for (const size of [page.viewportSize()!, ...(onPhone() ? [] : [smallest])]) {
+				await page.setViewportSize(size);
+				await expect(heading(page)).toBeVisible();
+				// The page has its content, and not only the title that it has while it loads.
+				if (scenario !== 'checking')
+					await expect(heading(page)).not.toHaveText(/^(Looking for|Reading your|Checking)/);
+				// Only the colors differ, so one page shows both.
+				for (const colorScheme of ['light', 'dark'] as const) {
+					await page.emulateMedia({ colorScheme });
+					// The colors of a button take a moment to change.
+					await page.evaluate(() =>
+						Promise.allSettled(
+							document
+								.getAnimations()
+								.filter((animation) => animation instanceof CSSTransition)
+								.map(({ finished }) => finished)
+						)
+					);
 					const { violations } = await new AxeBuilder({ page })
 						.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
 						.analyze();
 					expect(
-						violations.map(({ id, nodes }) => `${id}: ${nodes.map(({ html }) => html).join('\n')}`)
+						violations.map(({ id, nodes }) => `${id}: ${nodes.map(({ html }) => html).join('\n')}`),
+						colorScheme
 					).toEqual([]);
-					expect(await sideways(page)).toBe(0);
 				}
-			});
-		}
+				expect(await sideways(page)).toBe(0);
+			}
+		});
 	}
 });

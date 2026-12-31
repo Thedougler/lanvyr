@@ -1,6 +1,6 @@
 # Router tests run on a stock root filesystem under proot
 
-The check `ci:router` installs the real packages on OpenWrt's own root filesystem, and uses them through its real ubusd,
+The check `test:router` installs the real packages on OpenWrt's own root filesystem, and uses them through its real ubusd,
 rpcd, and uhttpd. `proot` runs them without root. An ordinary job on the homelab's runners has no Docker or
 user namespaces. `proot` works without them, in CI, in the dev container, and on a Linux laptop.
 

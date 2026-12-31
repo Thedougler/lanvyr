@@ -19,10 +19,15 @@ cp -R apps/frontend/build/lanvyr.html apps/frontend/build/lanvyr "$sdk/package/l
 # browser. Fonts are compressed already. Only the compressed copy is there: every browser accepts gzip.
 find "$sdk/package/lanvyr/lanvyr-web/www/lanvyr/immutable" -type f \( -name '*.js' -o -name '*.css' \) \
 	-exec sh -c 'for file; do gzip -9n "$file" && mv "$file.gz" "$file"; done' sh {} +
+goals=()
 for package in openwrt/*/; do
 	name=$(basename "$package")
 	cp LICENSE "$sdk/package/lanvyr/$name/"
-	make -C "$sdk" "package/$name/clean" "package/$name/compile" V=s </dev/null
+	# What `make package/<name>/clean` removes.
+	rm -rf "$sdk"/build_dir/target-*/"$name"-* "$sdk"/staging_dir/target-*/stamp/."$name"_installed "$sdk"/staging_dir/target-*/packages/"$name".list
+	goals+=("package/$name/compile")
 done
+# In one run, because each reads every package of the SDK first.
+make -C "$sdk" "${goals[@]}" V=s </dev/null
 find "$sdk/bin/packages" -name 'lanvyr-*.apk' -exec cp {} dist/ \;
 ls -l dist

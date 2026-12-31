@@ -46,7 +46,7 @@ depends = ["setup:deps"]
 run = "pnpm --filter @lanvyr/frontend dev --host"
 
 [tasks.test]
-depends = ["ci:e2e", "ci:router"]
+depends = ["ci:e2e", "test:router"]
 
 # The locked Playwright says which system packages and which browser it needs, so an update of it brings its own. Its
 # dry run exits 0 when nothing is missing. The image build has no node_modules, so npx fetches that version.
@@ -102,20 +102,6 @@ depends = ["setup:deps"]
 sources = ["**/*.svelte", "**/*.ts", "**/*.js", "**/tsconfig.json", "**/package.json", "pnpm-lock.yaml"]
 run = ["pnpm --filter @lanvyr/frontend check", "pnpm exec tsc -p ."]
 
-# ci:web leaves out .svelte files.
-[tasks."ci:svelte"]
-description = "ESLint and Prettier over the Svelte components"
-vars = { system_packages = "apt:libatomic1" }
-enable_tools = ["node", "pnpm"]
-depends = ["setup:deps"]
-sources = ["**/*.svelte", "eslint.config.js", "prettier.config.js", "pnpm-lock.yaml"]
-run = ["pnpm exec eslint '**/*.svelte'", "pnpm exec prettier --check '**/*.svelte'"]
-
-[tasks."fmt:svelte"]
-description = "Format the Svelte components"
-depends = ["setup:deps"]
-run = "pnpm exec prettier --write '**/*.svelte'"
-
 [tasks."ci:e2e"]
 description = "Use the web interface in a browser, on a desktop and a phone, with a made-up product API"
 vars = { system_packages = "apt:libatomic1" }
@@ -124,7 +110,9 @@ depends = ["build", "setup:browser"]
 sources = ["apps/frontend/**", "packages/**", "tests/e2e/**", "playwright.config.js", "package.json", "pnpm-lock.yaml"]
 run = "pnpm exec playwright test"
 
-[tasks."ci:router"]
+# Not a `ci:` task, because it needs the packages. In CI, `vm:router` runs these tests too, so that one job alone gets the SDK
+# and builds the packages.
+[tasks."test:router"]
 description = "Install the packages on a stock OpenWrt root filesystem and use them"
 vars = { system_packages = "apt:libatomic1" }
 enable_tools = ["node", "pnpm", "github:proot-me/proot"]
@@ -135,13 +123,14 @@ run = "pnpm exec vitest run tests/router"
 # Not a `ci:` task, because it needs /dev/kvm, which most machines and the runners of the other checks don't have.
 # .forgejo/workflows/vm.yml runs the `vm:*` tasks on a runner that does.
 [tasks."vm:router"]
-description = "Boot OpenWrt in a virtual machine, install the packages and use them; needs /dev/kvm"
+description = "The tests of test:router, and the same packages on OpenWrt in a virtual machine; needs /dev/kvm"
 vars = { system_packages = "apt:libatomic1 apt:openssh-client" }
-enable_tools = ["node", "pnpm", "github:cross-platform-actions/resources"]
+enable_tools = ["node", "pnpm", "github:proot-me/proot", "github:cross-platform-actions/resources"]
 depends = ["package"]
-sources = ["openwrt/**", "tests/vm/**", "tests/change-plugin.ts", "tests/feed.ts", "vitest.config.js", "scripts/package.sh", "scripts/setup-openwrt.sh", "apps/**", "packages/**", "pnpm-lock.yaml"]
-# Each test file boots a router of its own. Four at once use up to 2.6 cores (Prometheus, the 7 days to 2026-12-28), and a
+# Every file that decides the result, because scripts/vm-plan.sh leaves out a run when none of them changed.
+sources = ["mise.toml", "package.json", "pnpm-workspace.yaml", "LICENSE", ".forgejo/workflows/vm.yml", "scripts/vm-plan.sh", "openwrt/**", "tests/router/**", "tests/vm/**", "tests/change-plugin.ts", "tests/feed.ts", "vitest.config.js", "scripts/package.sh", "scripts/setup-openwrt.sh", "apps/**", "packages/**", "pnpm-lock.yaml"]
+# Each file of tests/vm boots a router of its own. Four at once use up to 2.6 cores (Prometheus, the 7 days to 2026-12-28), and a
 # KVM runner is sure of 2 on a busy node, where a router then took more than its 45 s to start. Two at a time fit. The
 # variable, because the runner sets it too, and it outranks Vitest's configuration.
 # Context7: /vitest-dev/vitest, "VITEST_MAX_WORKERS"
-run = "VITEST_MAX_WORKERS=2 pnpm exec vitest run tests/vm"
+run = "VITEST_MAX_WORKERS=2 pnpm exec vitest run tests/router tests/vm"

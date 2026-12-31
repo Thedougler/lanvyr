@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://git.nickdavenock.pro/Thedougler/lanvyr-src/compare/0.14.0...0.14.1) (2026-12-31)
+
+
+### Performance Improvements
+
+* **ci:** build the package once and take the SDK from the cache ([#77](https://git.nickdavenock.pro/Thedougler/lanvyr-src/issues/77)) ([6b7c8ca](https://git.nickdavenock.pro/Thedougler/lanvyr-src/commit/6b7c8ca817d570424ebf46d534cacf8f28647807))
+
 ## [0.14.0](https://git.nickdavenock.pro/Thedougler/lanvyr-src/compare/0.13.0...0.14.0) (2026-12-31)
 
 

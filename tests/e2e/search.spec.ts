@@ -2,7 +2,7 @@
 import { globSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { menuButton, onPhone, sideways } from './pages.ts';
+import { askAgain, menuButton, onPhone, sideways } from './pages.ts';
 
 async function open(page: Page, scenario = 'default', route = '/') {
 	await page.addInitScript(() => sessionStorage.setItem('lanvyr-session', 'c'.repeat(32)));
@@ -204,14 +204,15 @@ test('keeps the chosen result when the router’s answer moves it', async ({ pag
 		if (more) clients.push({ ...clients[0], mac: '02:00:00:00:00:01', name: 'A-laptop' });
 		await route.fulfill({ response, json });
 	});
+	await page.clock.install();
 	await open(page);
 	await search(page, 'laptop');
 	await page.keyboard.press('ArrowDown');
 	const current = results(page).and(page.locator('[aria-selected=true]'));
 	await expect(current).toContainText('Work-laptop');
 	more = true;
-	// The page asks every 5 seconds, which is as long as an assertion waits by itself.
-	await expect(results(page).first()).toContainText('A-laptop', { timeout: 8000 });
+	await askAgain(page);
+	await expect(results(page).first()).toContainText('A-laptop');
 	await expect(current).toContainText('Work-laptop');
 	await page.unrouteAll({ behavior: 'ignoreErrors' });
 });

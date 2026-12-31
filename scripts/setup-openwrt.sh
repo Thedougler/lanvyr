@@ -28,14 +28,17 @@ fetch() { request --retry 3 --retry-all-errors "$@"; }
 # This goes on where the last try stopped. It gives up like fetch does: after 3 retries that brought nothing.
 # Context7: /curl/curl, "--retry should resume"
 fetch_large() {
-	local had=0 got failed=0
-	until request -C - -o "$1" "$2"; do
+	local had=0 got failed=0 status
+	until status=$(request -C - -o "$1" -w '%header{x-cache-status}' "$2"); do
 		got=0
 		[ ! -f "$1" ] || got=$(wc -c <"$1")
 		if [ "$got" -gt "$had" ]; then failed=0 had=$got; else failed=$((failed + 1)); fi
 		[ "$failed" -le 3 ] || return 1
 		sleep $((1 << failed))
 	done
+	# Only the runners' cache sends this header. Without the cache, their way to it asks OpenWrt's server, and the log says so.
+	if [ -n "$status" ]; then status="cache $status"; else status="from the OpenWrt server"; fi
+	echo "${1##*/}: $status"
 }
 
 # download <file> <sha256>

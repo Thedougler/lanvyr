@@ -47,7 +47,7 @@ done
 # CI installs for a check the system packages it names, and the setup the declared ones: it has to be the same list.
 # mise prints an entry with options as a table of its own: ["apt:curl"].
 # Context7: /jdx/mise, "config get", "task vars"
-declared=$(git ls-files 'mise.toml' '.config/mise/*.toml' | while read -r file; do
+declared=$(git ls-files --cached --others --exclude-standard 'mise.toml' '.config/mise/*.toml' | while read -r file; do
   mise config get -f "$file" bootstrap.packages 2>/dev/null | sed -nE 's/^\[?"([^"]*)"(\]$| *=).*/\1/p' || true
 done)
 while read -r name source; do
@@ -57,10 +57,10 @@ while read -r name source; do
   done
 done < <(jq -r '.[] | .name as $n | .config_sources[]? | "\($n) \(.)"' <<<"$tasks")
 
-# scan <what>, files on stdin: awk prints each line that breaks a rule, as file:line.
+# scan <what>, NUL-separated files on stdin: awk prints each line that breaks a rule, as file:line.
 # shellcheck disable=SC2016 # an awk program
 scan() {
-  tr '\n' '\0' | INSTALLS="$installs" xargs -0 awk -v what="$1" '
+  INSTALLS="$installs" xargs -0 awk -v what="$1" '
     # The registry of an image reference, as Docker reads it. A cluster-internal one needs no cache.
     function uncached(image,   host) {
       host = image ~ /^[^\/]*[.:][^\/]*\// ? substr(image, 1, index(image, "/") - 1) : "docker.io"
@@ -113,12 +113,12 @@ scan() {
   '
 }
 workflows=('.github/workflows/*' '.github/actions/*' '.forgejo/workflows/*' '.forgejo/actions/*')
+files() { CI_BASE='' scripts/changed-files.sh -- "${workflows[@]}" Dockerfile '*/Dockerfile' "$@"; }
 found=$(
-  git ls-files "${workflows[@]}" lefthook.yml Dockerfile '*/Dockerfile' | scan calls
-  git ls-files "${workflows[@]}" lefthook.yml Dockerfile '*/Dockerfile' '*.sh' 'mise*.toml' \
-    '.config/mise/*' ':!shared/test-tasks.sh' ':!scripts/check-tasks.sh' | scan versions
-  [ -z "${CI_CACHED_REGISTRIES:-}" ] ||
-    git ls-files "${workflows[@]}" Dockerfile '*/Dockerfile' '*.sh' ':!shared/test-tasks.sh' | scan images
+  set -e # a command substitution doesn't take it over, and a scan that stops halfway would pass
+  files lefthook.yml | scan calls
+  files lefthook.yml '*.sh' 'mise*.toml' '.config/mise/*' ':!shared/test-tasks.sh' ':!scripts/check-tasks.sh' | scan versions
+  [ -z "${CI_CACHED_REGISTRIES:-}" ] || files '*.sh' ':!shared/test-tasks.sh' | scan images
 )
 [ -z "$found" ] || problem "$found"
 exit "$failed"

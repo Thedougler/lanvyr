@@ -45,7 +45,7 @@ run() {
 # The same over the package's own files in the stack's languages, not the files the template brings.
 run_files() {
   local files=()
-  while IFS= read -r -d '' file; do [ ! -f "$file" ] || files+=("$file"); done < <(git ls-files -z -- "${own[@]}" "${shared[@]/#/:(top,exclude)}")
+  while IFS= read -r -d '' file; do [ ! -f "$file" ] || files+=("$file"); done < <(git ls-files --cached --others --exclude-standard -z -- "${own[@]}" "${shared[@]/#/:(top,exclude)}")
   [ ${#files[@]} -eq 0 ] || run "$@" "${files[@]}"
 }
 # pick <when checking> <when fixing>
@@ -82,8 +82,11 @@ web() {
   fi
 }
 
-while IFS= read -r -d '' root; do
+# A variable, because a loop over `< <(...)` would pass without a check when the list fails.
+roots=$(CI_BASE='' scripts/changed-files.sh -- "${manifests[@]/#/:(glob)**/}" | xargs -0 -r -n1 dirname | sort -u)
+while IFS= read -r root; do
+  [ -n "$root" ] || continue
   cd "$top/$root"
   "$stack"
-done < <(git ls-files -z -- "${manifests[@]/#/:(glob)**/}" | xargs -0 -r -n1 dirname | sort -u | tr '\n' '\0')
+done <<<"$roots"
 exit "$failed"
