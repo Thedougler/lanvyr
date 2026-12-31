@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.14.0](https://git.nickdavenock.pro/Thedougler/lanvyr-src/compare/0.13.0...0.14.0) (2026-12-31)
+
+
+### Features
+
+* change the cable ports of a network whose bridge is on a VLAN ([#66](https://git.nickdavenock.pro/Thedougler/lanvyr-src/issues/66)) ([cbc4a43](https://git.nickdavenock.pro/Thedougler/lanvyr-src/commit/cbc4a43a9d4c108bdd8b40c86f5cfb62f4e991df))
+* find any page, setting, network, device, or action with Ctrl+K ([#62](https://git.nickdavenock.pro/Thedougler/lanvyr-src/issues/62)) ([404be70](https://git.nickdavenock.pro/Thedougler/lanvyr-src/commit/404be706ec9e5ea65b7a1faf49b5d447a2191226))
+
+
+### Bug Fixes
+
+* start DHCP again after OpenWrt gave up on it, and say when it isn't running ([#64](https://git.nickdavenock.pro/Thedougler/lanvyr-src/issues/64)) ([607f966](https://git.nickdavenock.pro/Thedougler/lanvyr-src/commit/607f966383ce5d5c817cabe9068e26b40123b754))
+
 ## [0.13.0](https://git.nickdavenock.pro/Thedougler/lanvyr-src/compare/0.12.1...0.13.0) (2026-12-30)
 
 
