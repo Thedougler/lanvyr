@@ -17,7 +17,7 @@
 		"@lanvyr/api-client": "workspace:*",
 		"@lanvyr/ui": "workspace:*",
 		"@lucide/svelte": "1.96.0",
-		"@sveltejs/adapter-static": "4.0.2",
+		"@sveltejs/adapter-static": "4.0.3",
 		"@sveltejs/kit": "3.7.0",
 		"@sveltejs/vite-plugin-svelte": "7.4.0",
 		"@tailwindcss/vite": "4.3.5",
