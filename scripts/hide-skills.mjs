@@ -29,10 +29,15 @@ omp's model role "judge" scores each skill from 0 to 1. It reads the manifests (
 AGENTS.md, the file types and the folders. The scores are kept in the Git folder. The judge is asked again about
 a new skill, and about all of them when a manifest changes more than its numbers.
 
-A skill of the repository itself stays, and so does one that its AGENTS.md or .omp/RULES.md tells agents to read:
-skill://<name>, "the skill \`<name>\`", "the \`<name>\` skill", or \`<name>\` in a table's column "Skills".
-The engineering skills of mattpocock/skills and those that work with them stay in every repository: ALWAYS in this script.
-Every other one has a value from 0 to 1, from two signals:
+A skill of the repository itself stays, and so does one that its instruction files tell agents to read:
+skill://<name>, "the skill \`<name>\`", "the \`<name>\` skill", \`<name>\` in a table's column "Skills", or a name in
+"autoloadSkills" of an agent definition. These are its instruction files, apart from those that Git ignores:
+  - AGENTS.md and .omp/RULES.md, also in a subfolder
+  - every Markdown file in .omp/agents/, .agents/skills/, .omp/skills/ and docs/agents/
+The skills in ALWAYS in this script stay in every repository: find-skills, the engineering skills of mattpocock/skills
+and those that work with them. To keep more of them in this repository, list them in .omp/keep-skills.txt, one name on
+each line. A # starts a comment.
+The judge isn't asked about any skill that stays. Every other one has a value from 0 to 1, from two signals:
   - use in this repository, by omp's session files: 1 for each time that an agent read the skill or that you called it
     with /skill:<name>, at most 2. It halves every 3 weeks.
   - the judge's score, for what the use leaves open. Right after a use the value is 1, whatever the score.
@@ -56,6 +61,8 @@ Examples:
 `;
 
 const CONFIG = ".omp/config.yml";
+// The project's own list. The template doesn't deliver it, so that an update can't conflict with it.
+const KEEP = ".omp/keep-skills.txt";
 const MARK = " # hide-skills";
 const ABOUT = `# Skills that this repository doesn't use. To get one back, delete its line and use the skill.${MARK}`;
 const HEADER = `disabledExtensions:${MARK}`;
@@ -80,15 +87,17 @@ const QUESTIONS = 30;
 const MANIFEST =
   /(^|\/)(package\.json|pyproject\.toml|requirements[^/]*\.txt|Cargo\.toml|go\.mod|Gemfile|composer\.json|project\.godot|flake\.nix|Dockerfile|(docker-)?compose\.ya?ml|mise\.toml|Chart\.yaml|[^/]+\.csproj)$/;
 const ABOUT_REPOSITORY = /^(README|AGENTS)\.md$/;
-// The files whose word on a skill counts: omp gives both to every session.
-const RULES = ["AGENTS.md", ".omp/RULES.md"];
-// Nick's way of working in every repository: the skills of mattpocock/skills that omp lists, those that they call
-// (grilling, implement), and riff-with-me, which runs on them.
+// The files that instruct agents, whose word on a skill counts.
+const INSTRUCTIONS =
+  /(^|\/)(AGENTS|\.omp\/RULES)\.md$|^(\.omp\/agents|\.agents\/skills|\.omp\/skills|docs\/agents)\/.+\.md$/;
+// What is useful in every repository: find-skills, and Nick's way of working, which is the skills of mattpocock/skills
+// that omp lists, those that they call (grilling, implement), and riff-with-me, which runs on them.
 const ALWAYS = [
   "code-review",
   "codebase-design",
   "diagnosing-bugs",
   "domain-modeling",
+  "find-skills",
   "grilling",
   "implement",
   "perfect-docs",
@@ -293,8 +302,21 @@ async function addUses(uses, root, since, now) {
   }
 }
 
-/** The skills that the repository's rules tell agents to read. A name in backticks alone can be anything, such as a workflow. */
-function named(root) {
+/** The skills that an agent definition preloads: a list in one of YAML's two forms, or names between commas (omp://task-agent-discovery.md). */
+function preloaded(text) {
+  const [, frontmatter = ""] = /^---\n(.*?)\n---/s.exec(text) ?? [];
+  const [, value = ""] =
+    /^autoloadSkills:(.*(?:\n(?:[ \t]|- |\]).*)*)/m.exec(frontmatter) ?? [];
+  return value.replace(/(^|\s)#.*/g, "").match(/\w[\w.-]*/g) ?? [];
+}
+
+/** The skills that the repository's instructions tell agents to read. A name in backticks alone can be anything, such as a workflow. */
+async function named(root) {
+  const files = await run(
+    "git",
+    ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    root,
+  );
   const names = new Set();
   const addQuoted = (text) => {
     for (const [, name] of text.matchAll(/`([\w.-]+)`/g)) names.add(name);
@@ -304,8 +326,11 @@ function named(root) {
     `\\bskills?:?\\s+(${list})|(${list})\\s+skills?\\b`,
     "gi",
   );
-  for (const file of RULES.map((name) => join(root, name)).filter(existsSync)) {
-    const text = readFileSync(file, "utf8");
+  for (const file of files.split("\0")) {
+    if (!INSTRUCTIONS.test(file) || !existsSync(join(root, file))) continue;
+    const text = readFileSync(join(root, file), "utf8");
+    if (file.startsWith(".omp/agents/"))
+      for (const name of preloaded(text)) names.add(name);
     for (const [, name] of text.matchAll(/skill:\/\/([\w-]+(?:\.[\w-]+)*)/g))
       names.add(name);
     for (const [, after, before] of text.matchAll(mention))
@@ -326,6 +351,13 @@ function named(root) {
     }
   }
   return names;
+}
+
+/** The skills that the project lists in KEEP. */
+function keptByProject(root) {
+  const file = join(root, KEEP);
+  if (!existsSync(file)) return [];
+  return readFileSync(file, "utf8").replace(/#.*/g, "").match(/\S+/g) ?? [];
 }
 
 const hiddenIn = (text) =>
@@ -362,7 +394,11 @@ async function hide({ context, dryRun }) {
   const config = join(root, CONFIG);
   const text = existsSync(config) ? readFileSync(config, "utf8") : "";
   const hidden = new Set(hiddenIn(text));
-  const kept = new Set([...ALWAYS, ...named(root)]);
+  const kept = new Set([
+    ...ALWAYS,
+    ...keptByProject(root),
+    ...(await named(root)),
+  ]);
   const save = (added, returned) => {
     if (added.length + returned.length === 0) return;
     const names = [...hidden, ...added]
@@ -381,10 +417,11 @@ async function hide({ context, dryRun }) {
     installed(),
     repository(root),
   ]);
-  const skills = [
+  const known = [
     ...here.filter((skill) => !skill.hide),
     ...everywhere.filter(({ name }) => hidden.has(name)),
   ];
+  const skills = known.filter(({ name }) => !kept.has(name));
 
   // As if nothing were hidden, so that hiding skills doesn't lower the limit that hid them. About 4 characters a token.
   const tokens =
@@ -405,9 +442,10 @@ async function hide({ context, dryRun }) {
     : {};
   const scores = saved.print === print ? saved.scores : {};
   const unknown = skills.filter(({ name }) => !(name in scores));
-  // When each skill first appeared here. The first run can't tell, so it takes them all for old.
+  // When each skill first appeared here, also one that stays, which isn't new once it no longer has to. The first run
+  // can't tell, so it takes them all for old.
   const seen = { ...saved.seen };
-  for (const { name } of skills) seen[name] ??= saved.seen ? Date.now() : 0;
+  for (const { name } of known) seen[name] ??= saved.seen ? Date.now() : 0;
   const now = Date.now();
   const scanned = saved.scanned ?? now - HISTORY_MS;
   const uses = Object.fromEntries(
@@ -440,12 +478,9 @@ async function hide({ context, dryRun }) {
   };
   const added = skills
     .map(({ name }) => name)
-    .filter(
-      (name) =>
-        !hidden.has(name) && !kept.has(name) && value(name) < limit(name),
-    )
+    .filter((name) => !hidden.has(name) && value(name) < limit(name))
     .sort();
-  // Only the rules, a new use or another manifest bring a skill back: a start's size differs a little each time.
+  // Only the instructions, a new use or another manifest bring a skill back: a start's size differs a little each time.
   const changed = saved.print !== undefined && saved.print !== print;
   const returned = [...hidden]
     .filter((name) => {
